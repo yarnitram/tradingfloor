@@ -278,6 +278,30 @@ function showJournal({journal:j,discord,completed,discord_at,discord_queue,disco
   cell(list,'div',[date(t.updated),t.symbol,side(t.side),t.status,'Entry '+fmt(v.entry),'SL '+fmt(v.sl),'TP '+fmt(v.tp),t.R==null?'':fmt(t.R)+'R'].filter(Boolean).join(' · '),t.status==='TP'?'up':t.status==='SL'?'down':'')
  }
 }
+let lastScan=0
+function showScanner(h,rows,now){
+ const s=h.timing||{count:0,recent:[]}
+ const stale=rows.filter(r=>r.asof&&!r.error&&now-r.asof>=600).length
+ const unavailable=rows.filter(r=>r.error||!r.asof).length
+ const running=h.started&&h.started>(h.completed||0)
+ const elapsed=running?Math.max(0,now-h.started):0
+ const latest=s.recent[0]
+ const state=$('scanState')
+ state.className=elapsed>300||latest?.[1]>300||stale?'down':''
+ state.textContent=[running?elapsed+'s elapsed':'Between scans',latest?'Last '+latest[1]+'s':'First scan pending',stale+' stale',unavailable+' unavailable'].join(' · ')
+ $('scanStats').textContent=s.count?s.count+' scans · Average '+s.mean+'s · 95th percentile '+s.p95+'s · '+s.over+' over target':'Timing history starts after the first scan.'
+ $('deliveryStats').textContent=['Discord '+(h.discord||'Off'),h.discord_at?date(h.discord_at)+' UTC':'', (h.discord_queue||0)+' queued',(h.discord_sent||0)+' batches sent',(h.discord_dropped||0)+' skipped'].filter(Boolean).join(' · ')
+ if(!latest||lastScan===latest[0])return
+ lastScan=latest[0]
+ const list=$('scanRows')
+ list.replaceChildren()
+ for(const [end,secs,cpu,n,errors] of s.recent){
+  const tr=cell(list,'tr','')
+  cell(tr,'td',date(end))
+  cell(tr,'td',secs+'s',secs>300?'down':'up')
+  for(const value of [cpu+'s',n,errors])cell(tr,'td',value)
+ }
+}
 async function poll(){
  try{
   const res=await fetch('/market.json',{cache:'no-store',signal:AbortSignal.timeout(12000)})
@@ -292,6 +316,7 @@ async function poll(){
    const el=cell($('totals'),'div','');cell(el,'small',label);cell(el,'b',count,label==='Ready'?'up':'')
   }
   if(lastPoll&&now-lastPoll>30)primed=false
+  showScanner(health,rows,now)
   showJournal(health)
   lastPoll=now;transitions(good);updateList()
  }catch(e){$('health').textContent='Disconnected';$('warn').textContent='Snapshot unavailable. Displayed values are stale.';console.error(e)}

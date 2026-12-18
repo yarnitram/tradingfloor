@@ -23,6 +23,15 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <div id="warn" role="status"></div>
 <div class="flex" style="margin-top:14px"><h1>Market watch</h1><small>MEXC · USDT perpetuals · UTC</small></div>
 <div id="totals"></div>
+<details class="performance">
+<summary>Scanner health · <span id="scanState">Starting…</span></summary>
+<p id="scanStats"></p>
+<p id="deliveryStats"></p>
+<div style="overflow:auto;max-height:240px"><table>
+<thead><tr><th>Finished UTC</th><th>Scan</th><th>CPU time</th><th>Pairs</th><th>Unavailable</th></tr></thead>
+<tbody id="scanRows"></tbody></table></div>
+<small>Latest 12 scans · 300s target · Stale means the last successful snapshot is at least 10 minutes old. Unavailable markets are counted separately. Discord counters reset at restart.</small>
+</details>
 <details style="margin:14px 0;padding:12px;border:1px solid #33465a;border-radius:10px">
 <summary style="cursor:pointer;font-weight:600" id="paperTitle">Paper journal · Loading…</summary>
 <p id="paperStats"></p>

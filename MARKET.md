@@ -29,3 +29,7 @@ All calculations cover the current strategy cohort since journal activation, inc
 The 5m scan keeps the prior request pace and validation. Each worker reuses verified HTTPS connections during a cycle. Overdue snapshots older than ten minutes come first, then Ready/Open markets, then other pairs by age. CPU seconds and elapsed seconds are available in market.json health.
 
 When Discord is configured, committed journal changes wake a separate worker. It coalesces pending states per setup for three seconds and sends up to eight at a time. A 429 pauses delivery for a minute before retry. Other failures do not retry because receipt can be uncertain. In-memory queue capacity is 2048 setups. Oldest overflow, expired changes and failed batches count as skipped. Pending alerts do not survive restart. The journal remains durable. Signals still depend on candle reconciliation, not instantaneous price ticks.
+
+## Phase 10 scanner health
+
+Expand Scanner health for the last 12 scans and summary statistics over up to 288 completed scans stored in signals.db. Timing starts at Phase 10. Duration includes worker and journal processing. CPU is process CPU time, not an AWS credit measurement. The 95th percentile uses nearest rank. Stale and unavailable are current snapshot counts. Discord queue counts pending setups, excluding requests already in flight. Delivery status and counters are per service run.

@@ -12,6 +12,7 @@ import threading
 import time
 
 import paper_journal as journal
+from scan_health import history
 from market_alerts import Alerts
 from engine import Bar, reference_scores, scan, TF
 from market_history import update, load
@@ -156,6 +157,8 @@ def examine(sym):
 
 def delivery_status(status,queued,dropped):
     with LOCK:
+        if status=='Sent':
+            HEALTH['discord_sent']=HEALTH.get('discord_sent',0)+1
         HEALTH.update(discord=status, discord_at=int(time.time()),
                       discord_queue=queued, discord_dropped=dropped)
 
@@ -178,7 +181,7 @@ def serve():
     cohort=journal.initialize(db,CONFIG,int(time.time()))
     delivery='Waiting' if os.getenv('TFMARKET_DISCORD_WEBHOOK') else 'Off'
     with LOCK:
-        HEALTH.update(journal=journal.report(db,cohort,int(time.time())),discord=delivery)
+        HEALTH.update(timing=history(db),journal=journal.report(db,cohort,int(time.time())),discord=delivery)
         BOOK.update((s,json.loads(body)) for s,body in db.execute('SELECT * FROM latest'))
     alerts=Alerts(delivery_status) if delivery!='Off' else None
     if alerts:
@@ -235,12 +238,17 @@ def serve():
                     db.commit()
                     if alerts and events:
                         alerts.submit(events)
+                        with LOCK:
+                            HEALTH['discord_queue']=alerts.depth()
                     events.clear()
         db.commit()
         stats=journal.report(db,cohort,int(time.time()))
         finished=int(time.time())
+        cpu=round(time.process_time()-cpu_start,2)
+        timing=history(db,(finished,finished-started,cpu,len(pairs),failures))
         with LOCK:
-            HEALTH.update(journal=stats,cpu_seconds=round(time.process_time()-cpu_start,2),completed=finished,seconds=finished-started,failures=failures)
+            HEALTH.update(journal=stats,timing=timing,cpu_seconds=cpu,
+                          completed=finished,seconds=finished-started,failures=failures)
         print('Cycle',len(pairs),'pairs',failures,'unavailable',finished-started,'seconds',TICKERS.snapshot()[1],flush=True)
         time.sleep(max(2,(started//300+1)*300+5-finished))
 

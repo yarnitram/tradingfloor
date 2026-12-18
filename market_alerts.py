@@ -26,6 +26,10 @@ class Alerts:
             if self.pending:
                 self.wake.set()
 
+    def depth(self):
+        with self.lock:
+            return len(self.pending)
+
     def send(self, now):
         with self.lock:
             batch = []
