@@ -73,6 +73,34 @@ def record(db, cohort, sym, candidates, bars, now):
     return events
 
 
+def breakdown(db, key):
+    groups = {name:{} for name in ('direction','atr','session','pair')}
+    for symbol, state, side, ready, atr, result in db.execute("""
+            SELECT symbol,status,json_extract(body,'$.side'),json_extract(body,'$.ready'),
+                   json_extract(body,'$.atr'),json_extract(body,'$.R')
+            FROM paper WHERE k=?""", (key,)):
+        hour = ready // 3600 % 24
+        session = ('Asia 00–08','Europe 08–16','Americas 16–24')[hour // 8]
+        band = ('Unknown' if atr is None else '< 1×' if atr < 1 else
+                '1 to < 1.5×' if atr < 1.5 else '1.5 to < 2×' if atr < 2 else '≥ 2×')
+        labels = dict(direction='Long' if side == 1 else 'Short', atr=band,
+                      session=session, pair=symbol)
+        for dimension, label in labels.items():
+            row = groups[dimension].setdefault(label,dict(label=label,total=0,TP=0,SL=0,gross=0))
+            row['total'] += 1
+            if state in ('TP','SL'):
+                row[state] += 1
+                row['gross'] += result
+    for dimension, rows in groups.items():
+        for row in rows.values():
+            n = row['TP'] + row['SL']
+            row.update(closed=n, rate=round(100*row['TP']/n,2) if n else None,
+                       average=round(row['gross']/n,3) if n else None,
+                       gross=round(row['gross'],2))
+        groups[dimension] = sorted(rows.values(),key=lambda r:(-r['closed'],-r['total'],r['label']))
+    return groups
+
+
 def report(db, cohort, now):
     key = cohort[0]
     counts = dict(db.execute('SELECT status,count(*) FROM paper WHERE k=? GROUP BY status', (key,)))
@@ -84,7 +112,7 @@ def report(db, cohort, now):
     closed = counts.get('TP',0) + counts.get('SL',0)
     return dict(start=cohort[1], counts=counts, stale=stale, gross=round(gross,2),
                 rate=round(100*counts.get('TP',0)/closed,2) if closed else None,
-                recent=recent)
+                recent=recent, groups=breakdown(db,key))
 
 
 class Direct(urllib.request.HTTPRedirectHandler):
@@ -108,7 +136,7 @@ def digest(events, now, last):
         lines.append(f"{t['symbol']} {direction} {t['status']} · Entry {lv['entry']} SL {lv['sl']} TP {lv['tp']}")
     try:
         payload = json.dumps(dict(content='\n'.join(lines)[:1950],allowed_mentions={'parse':[]})).encode()
-        req = urllib.request.Request(url,payload,{'Content-Type':'application/json'})
+        req = urllib.request.Request(url,payload,{'Content-Type':'application/json','User-Agent':'TradingFloor/1.0'})
         with urllib.request.build_opener(Direct()).open(req,timeout=5) as res:
             return 'Sent' if 200 <= res.status < 300 else 'Failed'
     except Exception:

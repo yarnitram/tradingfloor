@@ -240,10 +240,31 @@ function transitions(rows){
  while($('log').children.length>30)$('log').lastChild.remove()
  if('Notification' in window&&Notification.permission==='granted')try{new Notification('Trading Floor · Paper',{body:message,tag:'crt-watch'})}catch{}
 }
+function performanceTable(){
+ const j=data?.health?.journal
+ if(!j?.groups)return
+ const dim=$('dimension').value,filter=$('pairFilter')
+ filter.hidden=dim!=='pair'
+ $('groupLabel').textContent=$('dimension').selectedOptions[0].textContent
+ const list=$('perfBody')
+ list.replaceChildren()
+ const rows=j.groups[dim].filter(r=>dim!=='pair'||r.label.includes(filter.value.trim().toUpperCase()))
+ for(const r of rows){
+  const tr=cell(list,'tr','')
+  cell(tr,'td',r.label)
+  for(const n of [r.total,r.closed+(r.closed>0&&r.closed<30?'*':''),r.TP,r.SL,r.rate==null?'—':r.rate+'%'])cell(tr,'td',n)
+  for(const x of [r.closed?r.gross:null,r.average])cell(tr,'td',fmt(x),x>0?'up':x<0?'down':'')
+ }
+ $('emptyPerf').textContent=rows.length?'':j.groups.pair.length?'No pairs match this search.':'Waiting for the first Ready setup.'
+ $('perfCount').textContent=j.groups.pair.length+' pairs · '+((j.counts.TP||0)+(j.counts.SL||0))+' closed'
+}
+$('dimension').onchange=performanceTable
+$('pairFilter').oninput=performanceTable
 let lastJournal=''
 function showJournal({journal:j,discord,completed}){
  if(!j||lastJournal===completed)return
  lastJournal=completed
+ performanceTable()
  const c=j.counts,w=c.TP||0,l=c.SL||0
  $('paperTitle').textContent='Paper journal · '+(w+l)+' resolved · '+(j.rate==null?'Win rate pending':j.rate+'% wins')+' · '+j.gross+'R gross'
  $('paperStats').textContent=['Ready','Open','TP','SL','Expired','Ambiguous','Gap'].map(k=>k+' '+(c[k]||0)).join(' · ')+' · Stale '+j.stale+' · Discord '+discord

@@ -46,6 +46,36 @@ class Journal(unittest.TestCase):
         self.assertEqual(self.stats()['counts'],dict(Gap=1,Ready=1))
         self.assertIsNone(self.stats()['rate'])
 
+    def test_breakdowns(self):
+        self.t['atr']=1.5
+        self.run_scan([self.fill,self.win])
+        self.t['atr']=1
+        self.run_scan([Bar(300,10,11,8,9)],symbol='B')
+        del self.t['atr']
+        self.run_scan([self.fill],symbol='C')
+        self.t.update(ready=28800,expires=30000,side=-1,atr=2)
+        self.run_scan([],now=28800,symbol='D')
+        self.t.update(ready=57600,expires=60000,atr=.99)
+        self.run_scan([],now=57600,symbol='E')
+        groups=self.stats()['groups']
+        for rows in groups.values():
+            self.assertEqual(sum(r['total'] for r in rows),5)
+            self.assertEqual(sum(r['closed'] for r in rows),2)
+            self.assertEqual(sum(r['gross'] for r in rows),2)
+        self.assertEqual(len(groups['atr']),5)
+        self.assertEqual(len(groups['session']),3)
+        self.assertEqual(groups['direction'][0]['average'],1)
+        self.assertEqual(groups['direction'][0]['rate'],50)
+        self.assertIsNone(groups['direction'][1]['rate'])
+
+    def test_full_cohort_not_recent_only(self):
+        for i in range(51):
+            self.run_scan([self.fill,self.win],symbol=str(i))
+        stats=self.stats()
+        self.assertEqual(len(stats['recent']),50)
+        self.assertEqual(len(stats['groups']['pair']),51)
+        self.assertEqual(stats['groups']['direction'][0]['closed'],51)
+
     def test_expiry(self):
         self.t['expires']=600
         self.run_scan([Bar(300,11,12,11,11),self.win])

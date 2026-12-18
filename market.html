@@ -10,6 +10,13 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 #levels{display:flex;flex-wrap:wrap;gap:8px 18px;padding:12px 0}#levels b{display:block;font-size:15px}#warn{color:var(--gold);margin-top:8px}#events{margin-top:12px;padding:10px 15px}summary{cursor:pointer}#events button{margin:5px}footer{margin:15px 0}#toast{color:var(--gold)}#price{font-size:19px}#meta{overflow-wrap:anywhere}
 @media(max-width:1060px){#workspace{grid-template-columns:1fr}.scroll{height:300px}#totals{grid-template-columns:repeat(3,1fr)}#totals div{padding:7px 12px}#totals b{font-size:19px}}
 @media(max-width:620px){body{font-size:13px}main{padding:0 10px 14px}#find,nav select{width:calc(50% - 5px);flex:auto}header{gap:7px;padding:10px 0}#health{margin-left:0;width:100%}td,th{padding:8px 6px}article{padding:10px}#totals{margin:10px 0}#totals small{font-size:11px}.scroll{height:230px}#price{font-size:16px}#ohlc{min-height:40px}.toolbar{gap:5px}.toolbar button{padding:7px 9px}#workspace{gap:10px}canvas{height:290px}}
+.performance{margin:14px 0;padding:12px;border:1px solid var(--stroke);border-radius:10px;background:var(--panel)}
+.performance summary{cursor:pointer;font-weight:600}
+.performance tbody tr{cursor:default}
+.performance .flex{flex-wrap:wrap}
+.performance th,.performance td{display:table-cell}
+.performance input[hidden]{display:none}
+.performance select{max-width:100%}
 </style></head>
 <body><main>
 <header><strong><span class="up">▥</span> Trading Floor</strong><span class="eyebrow up">PAPER</span><span class="right muted" id="health">Connecting…</span><button id="notify" aria-pressed="false">Alerts off</button></header>
@@ -21,6 +28,18 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <p id="paperStats"></p>
 <small id="paperNote"></small>
 <div id="paperRows" style="max-height:300px;overflow:auto;line-height:1.8;font-variant-numeric:tabular-nums"></div>
+</details>
+<details class="performance">
+<summary>Performance by group · <span id="perfCount">Waiting for data</span></summary>
+<div class="flex" style="margin:12px 0">
+<label>Group by <select id="dimension"><option value="pair">Futures pair</option><option value="atr">4H range / ATR</option><option value="direction">Direction</option><option value="session">Ready session (UTC)</option></select></label>
+<input id="pairFilter" type="search" placeholder="Filter pairs" aria-label="Filter performance pairs">
+</div>
+<div style="overflow:auto;max-height:330px">
+<table><thead><tr><th scope="col" id="groupLabel">Group</th><th>Setups</th><th>Closed</th><th>TP</th><th>SL</th><th>Win %</th><th>Gross R</th><th>Avg R</th></tr></thead><tbody id="perfBody"></tbody></table>
+</div>
+<p id="emptyPerf"></p>
+<small>All forward setups · Only TP and SL count as closed · Before costs · Fewer than 30 closed trades marked *<br>Sessions use fixed 8-hour UTC windows at Ready. ATR uses the prior 14 periods. Older setups may lack ATR.</small>
 </details>
 <nav>
 <input id="find" type="search" placeholder="Search symbol" aria-label="Search symbol">

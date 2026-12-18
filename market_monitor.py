@@ -64,7 +64,8 @@ def analyze(data, now, collect=False):
         active[-1]['atr'] = ratios.get(row['start'])
     active.sort(key=lambda x:(READY.index(x['status']),-x['start']))
     if collect:
-        candidates = [{k:s[k] for k in ('id','side','levels','ready','expires','range')}
+        candidates = [dict({k:s[k] for k in ('id','side','levels','ready','expires','range')},
+                           atr=ratios.get(s['start']))
                       for s in signals if 'levels' in s and s['levels']['entry'] != s['levels']['sl']]
     result = dict(asof=now,period=current,lo=ref.l,hi=ref.h,atr=ratio,
                 low=min((x.l for x in tail),default=None),high=max((x.h for x in tail),default=None),
