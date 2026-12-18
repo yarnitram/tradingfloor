@@ -39,7 +39,11 @@ class Attachments(unittest.TestCase):
         with patch.object(charts,'load',return_value=self.data), patch('signal_card.chart') as draw:
             charts.render(event)
         row, data = draw.call_args.args
-        self.assertEqual(data['4h'][-1].t+14400,row['close'])
+        self.assertEqual(row['_partial_4h'],row['close'])
+        self.assertEqual(data['4h'][-1].t,row['close'])
+        live=[b for b in data['5m'] if row['close']<=b.t<self.now]
+        self.assertEqual(data['4h'][-1].c,live[-1].c)
+        self.assertEqual(data['4h'][-1].h,max(b.h for b in live))
         self.assertEqual(data['5m'][-1].t+300,self.now)
         self.assertLessEqual(data['15m'][-1].t+900,self.now)
 

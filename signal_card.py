@@ -46,7 +46,9 @@ def crt_panel(img,r,bars,y):
     d=ImageDraw.Draw(img)
     low,high=r['range']
     long=r['side']==1
-    sweep=bars[-1].l if long else bars[-1].h
+    start=int(r['id'].split('-')[1])
+    c2=next(b for b in bars if b.t==start)
+    sweep=c2.l if long else c2.h
     candles=bars[-12:]
     d.rounded_rectangle((46,y,1034,y+367),22,PANEL,STROKE,2)
     def label(x,h,value,color,size=18,bold=True,maxwidth=260):
@@ -56,6 +58,8 @@ def crt_panel(img,r,bars,y):
     label(72,23,'4H   /   CRT RANGE',WHITE,20)
     label(650,24,'C1  Reference',MUTED,17)
     label(843,24,'C2  Sweep',GOLD,17)
+    if r.get('_partial_4h') is not None:
+        label(837,48,'LIVE / PARTIAL',GREEN,14,maxwidth=190)
     left,right=74,693
     dx=(right-left)/len(candles)
     bottom,top=y+303,y+80
@@ -66,10 +70,14 @@ def crt_panel(img,r,bars,y):
     for j in range(5):
         yy=top+j*(bottom-top)/4
         d.line((left,yy,right,yy),fill=STROKE)
-    for j,color in ((2,'#17333c'),(1,'#2b3028')):
-        x=right-dx*j
+    for t,name,color,ink in ((start-14400,'C1','#17333c',MUTED),
+                             (start,'C2','#2b3028',GOLD),
+                             (r.get('_partial_4h'),'LIVE','#143a35',GREEN)):
+        j=next((i for i,b in enumerate(candles) if b.t==t),None)
+        if j is None: continue
+        x=left+dx*j
         d.rectangle((x,top-10,x+dx-1,bottom+10),fill=color)
-        label(x+dx/2-11,322,'C'+str(3-j),GOLD if j==1 else MUTED,15)
+        label(x+dx/2-14,322,name,ink,15,maxwidth=dx)
     for i,b in enumerate(candles):
         x=left+dx*(i+.5)
         color=GREEN if b.c>=b.o else RED
@@ -93,7 +101,7 @@ def crt_panel(img,r,bars,y):
         d.line((right,actual,right+12,actual,right+44,at,right+57,at),fill=c,width=2)
         label(766,at-y-20,name,c,16)
         label(766,at-y+3,price(p),WHITE,23,maxwidth=244)
-    when=datetime.fromtimestamp(bars[-1].t+14400,PHT)
+    when=datetime.fromtimestamp(c2.t+14400,PHT)
     label(74,322,when.strftime('CRT close   %d %b   %H:%M PHT'),MUTED,16,False,470)
 
 

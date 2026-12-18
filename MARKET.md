@@ -75,6 +75,7 @@ Setups require a sweep starting inside the window and Ready before its end. Open
 ## Portrait Discord alerts
 
 Discord CRT cards now use the Market Watch website palette: dark navy panels, teal brand accents, coral down candles, amber entry and sweep highlights, and muted blue CRT boundaries. The chart values and alert routing are unchanged.
+Ready and later cards show the forming successor 4H candle when closed 5m bars exist at the event time. It is labeled LIVE / PARTIAL and is aggregated only from 5m bars already closed by that alert. C1 and C2 remain the fixed CRT reference and sweep; the partial candle does not change setup qualification. Confirmed cards sent at C2 close still show only closed 4H candles.
 
 The all-futures sender uses a 1080 × 1350 Trading Floor card with a 5m execution chart, stop and target shading, setup notes and bias at Ready. The 4H CRT and 0.382 entry rules are unchanged. The 0.618 level is a visual reference derived from the original swing and confirmation wick. R:R is gross from stored prices. The last closed 5m candle at the event supplies the displayed close and distance. EMA200 starts with a 200-bar mean, uses subsequent cached closes and is omitted when history is short. Bias alignment, zones and warnings are descriptive only. No external grade or win statistics are imported.
 

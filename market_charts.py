@@ -5,6 +5,7 @@ import os
 import re
 
 from market_history import load
+from engine import Bar
 
 
 def context(event,bars):
@@ -38,15 +39,25 @@ def render(event, root=Path('data/market-v2/candles')):
     if 'levels' in event:
         frames.extend([('15m',900),('5m',300)])
     for frame, step in frames:
-        cutoff = close if frame == '4h' else event['updated']
+        cutoff = (max(close,event['updated']//14400*14400)
+                  if frame == '4h' and 'levels' in event else
+                  close if frame == '4h' else event['updated'])
         data[frame] = [b for b in data[frame] if b.t+step <= cutoff]
         if not data[frame] or data[frame][-1].t+step != cutoff//step*step:
             raise ValueError('Missing closed candles')
     if len(data['4h'])<2:
         raise ValueError('Missing reference candle')
-    c2=data['4h'][-1]
+    c2=next((b for b in data['4h'] if b.t==close-14400),None)
+    if c2 is None:
+        raise ValueError('Missing sweep candle')
     event['_sweep']=c2.l if event['side']==1 else c2.h
     if 'levels' in event:
+        current=event['updated']//14400*14400
+        partial=[b for b in data['5m'] if current<=b.t<event['updated']]
+        if current>=close and partial and partial[0].t==current:
+            data['4h'].append(Bar(current,partial[0].o,max(b.h for b in partial),
+                                  min(b.l for b in partial),partial[-1].c))
+            event['_partial_4h']=current
         event["_context"]=context(event,data["5m"])
     row = dict(event, exchange='MEXC', name='CRT 4H', frame='4h', mid='15m',
                small='5m', close=close, market_chart=True)
