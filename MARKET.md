@@ -93,3 +93,5 @@ Historical snapshots for this convention live in research-body. Legacy range sna
 ## Clean-start boundary
 
 Both services honor a new_since file in their own active journal folder containing UTC epoch seconds. This survives restarts. Loaded candles provide indicator context but setups confirmed before the cutoff cannot reappear in the paper journal, active alerts or scanner. A current candle can still produce a new confirmation after the boundary. Historical sample options stay hidden when their snapshots are absent. Explicitly rebuilding research is separate from rebuilding live market candles.
+
+CRT confirmation now requires the sweep candle close strictly inside the prior C1 body. The prior high and low remain the sweep boundaries. Equal body edges fail confirmation. This changes setup selection for both services and starts with the deployed release.

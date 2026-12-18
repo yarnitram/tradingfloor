@@ -135,7 +135,7 @@ def scan(data,frame,cfg,now):
                 r['events'].append([state,t])
             mark('Potential',swept)
             if now<end or segment[-1].t+sec!=end: continue
-            if len(sides)>1 or not ref.l<b.c<ref.h:
+            if len(sides)>1 or not min(ref.o,ref.c)<b.c<max(ref.o,ref.c):
                 mark('Two-sided' if len(sides)>1 else 'Failed CRT',end)
                 continue
             mark('Confirmed',end)
