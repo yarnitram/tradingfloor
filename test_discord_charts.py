@@ -28,6 +28,8 @@ class Attachments(unittest.TestCase):
             self.assertEqual(image.size,(1080,1740))
             self.assertEqual(image.format,'PNG')
             image.verify()
+        with Image.open(io.BytesIO(png)) as image:
+            self.assertEqual(image.getpixel((3,100)),(82,223,186))
         self.assertLess(len(png),900000)
 
     def test_legacy_and_cutoff(self):
@@ -98,7 +100,7 @@ class Attachments(unittest.TestCase):
             with patch.object(charts,'load',return_value=self.data.copy()):
                 image=Image.open(io.BytesIO(charts.render(event)))
                 self.assertEqual(image.size,(1080,1740))
-                self.assertEqual(image.getpixel((1,1)),(255,207,71))
+                self.assertEqual(image.getpixel((1,1)),(82,223,186))
 
     def test_batch_budget(self):
         from market_alerts import Alerts
