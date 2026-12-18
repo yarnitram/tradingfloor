@@ -80,6 +80,8 @@ Chart rendering stays on the delivery worker. Batches reserve space for the extr
 
 ## Discord routing and 4H panels
 
+The optional `TFMARKET_WATCH_WEBHOOK` receives two text stages for every non-doji C1 body at least 1× prior 4H Wilder ATR(14): Reference when C1 closes, and Swept when the following 4H candle first crosses C1 high or low. A sweep is provisional; C2 must still close inside C1 body to become Confirmed. Each stage has a separate durable delivery scope. The 10-minute freshness window and clean-start cutoff prevent old references and sweeps from being sent after a restart. Store the webhook only in the private VPS environment file.
+
 The optional TFMARKET_CRT_WEBHOOK receives Confirmed, Ready and Open for reference range divided by prior 4H Wilder ATR(14) >= 2 before rounding. These stages have separate durable queue rows. TFMARKET_RESULTS_WEBHOOK receives TP, SL and Expired for all ATR values, including confirmed ranges expiring without a valid entry. The original channel retains other existing events including Ready and Open below the threshold or without ATR. No new low-ATR Confirmed alerts. Both variables use the same private environment file as the original webhook. The existing ten-minute alert freshness window remains in effect.
 
 Confirmed cards show only the closed 4H range and actual sweep. Once levels exist the card adds the 5m execution view. C1 high and low are drawn from the setup. C2 sweep is the closed 4H high for shorts and low for longs. No synthetic entry levels are used. If candles are missing, text delivery remains available. No threshold is applied to scanning or journal eligibility.

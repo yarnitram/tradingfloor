@@ -77,11 +77,13 @@ def line(t):
     if 'levels' not in t:
         status=t['status']
         symbol=t['symbol'].removesuffix('_USDT')
-        direction='LONG' if t['side']==1 else 'SHORT'
+        direction='WATCH' if t['side']==0 else 'LONG' if t['side']==1 else 'SHORT'
         low,high=t['range']
         stamp=datetime.fromtimestamp(t['updated'],PHT).strftime('%d %b %H:%M')
         ratio=f" · Body {t['atr']:.4f}× ATR" if t.get('atr') is not None else ''
-        note=('Valid CRT close. Waiting for a 5m entry setup.' if status=='Confirmed'
+        note=('Closed 4H reference; watching the next candle for a range sweep.' if status=='Reference'
+              else 'Range swept; waiting for C2 to close inside the reference body.' if status=='Swept'
+              else 'Valid CRT close. Waiting for a 5m entry setup.' if status=='Confirmed'
               else 'Entry window closed without a valid setup.')
         link=t.get('_root') or ''
         ref=f' [First alert]({link})' if LINK.fullmatch(link) else ''

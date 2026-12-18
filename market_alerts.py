@@ -105,7 +105,8 @@ class Alerts:
         status='Expired'
         if batch:
             route=next(k for k,v in self.routes.items() if v==self.claimed)
-            destination=routing.CRT if route in routing.STAGES else route
+            destination=(routing.CRT if route in routing.STAGES else
+                         routing.WATCH if route in routing.WATCH_STAGES else route)
             kwargs={} if destination==routing.DEFAULT else {'destination':destination}
             status=journal.digest(batch,now,'Expired',receipts,**kwargs)
         link=receipts[0] if receipts else None

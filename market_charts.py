@@ -56,7 +56,7 @@ def render(event, root=Path('data/market-v2/candles')):
 def attachments(events):
     files = []
     for i, event in enumerate(events):
-        if event.get('status') == 'Gap' or not event.get('range'):
+        if event.get('status') in ('Gap','Reference','Swept') or not event.get('range'):
             continue
         try:
             png = render(event)

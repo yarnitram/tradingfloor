@@ -70,12 +70,13 @@ def analyze(data, now, collect=False, since=0):
     for row in signals:
         if row['status'] not in READY:
             continue
-        active.append({k:row[k] for k in ('id','start','side','status','levels','ready','expires','signal','range','bias','zones','fill') if k in row})
+        active.append({k:row[k] for k in ('id','start','side','status','levels','ready','expires','signal','range','bias','zones','confluence_4h','fill') if k in row})
         active[-1]['atr'] = ratios.get(row['start'])
     active.sort(key=lambda x:(READY.index(x['status']),-x['start']))
     if collect:
         result_events = routing.milestones(signals,ratios,now)
-        candidates = [dict({k:s[k] for k in ('id','side','levels','ready','expires','range','signal','bias','zones')},
+        result_events.extend(routing.watch_events(ref,current,ratio,signals,five,now,since))
+        candidates = [dict({k:s[k] for k in ('id','side','levels','ready','expires','range','signal','bias','zones','confluence_4h') if k in s},
                            atr=ratios.get(s['start']),atr_basis=body_atr.BASIS)
                       for s in signals if 'levels' in s and s['levels']['entry'] != s['levels']['sl']]
     result = dict(asof=now,atr_basis=body_atr.BASIS,period=current,lo=ref.l,hi=ref.h,atr=ratio,
@@ -297,8 +298,8 @@ def serve():
                 pending=row.pop('_milestones',[])
                 if bars:
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
-                    pending=[t for t in pending if ('Confirmed' if t['status']=='Confirmed'
-                             else routing.RESULTS) in routes]
+                    pending=[t for t in pending if (t['status'] if t['status'] in
+                             ('Confirmed',*routing.WATCH_STAGES) else routing.RESULTS) in routes]
                     events.extend(routing.events(db,cohort[0],sym,pending,changes))
                 failures+=int('error' in row)
                 with LOCK:

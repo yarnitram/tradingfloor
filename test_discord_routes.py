@@ -14,7 +14,7 @@ import paper_journal as journal
 class Routing(unittest.TestCase):
     def setUp(self):
         self.env={k:'https://discord.com/api/webhooks/'+str(i)+'/dummy' for i,k in
-                  enumerate([route.DEFAULT,route.CRT,route.RESULTS],1)}
+                  enumerate([route.DEFAULT,route.CRT,route.RESULTS,route.WATCH],1)}
         env=patch.dict(os.environ,self.env)
         env.start()
         self.addCleanup(env.stop)
@@ -27,6 +27,8 @@ class Routing(unittest.TestCase):
                     status='Ready',events=[['Confirmed',28800],['Ready',28800]])
 
     def test_cutoffs(self):
+        for status in route.WATCH_STAGES:
+            self.assertEqual(route.target(dict(self.t,status=status,atr=1)),route.WATCH)
         for status in route.STAGES:
             for value in (1.99999999,None,float('nan')):
                 self.assertEqual(route.target(dict(self.t,atr=value,status=status)),route.DEFAULT)
@@ -35,6 +37,36 @@ class Routing(unittest.TestCase):
         for status in route.OUTCOMES:
             for value in (None,0.2,2,7):
                 self.assertEqual(route.target(dict(self.t,status=status,atr=value)),route.RESULTS)
+
+    def test_reference_then_sweep_are_separate_and_fresh(self):
+        ref=Bar(0,100,111,89,105)
+        five=[Bar(14400,105,112,104,108)]
+        signal=dict(id='4h-14400--1',side=-1,start=14400,range=[89,111],
+                    events=[['Potential',14700]])
+        out=route.watch_events(ref,14400,1.25,[signal],five,14700)
+        self.assertEqual([e['status'] for e in out],['Reference','Swept'])
+        self.assertEqual([route.scope_for(e,self.routes) for e in out],
+                         [self.routes['Reference'],self.routes['Swept']])
+        self.assertEqual(out[1]['_sweep'],112)
+        self.assertEqual(route.watch_events(ref,14400,.99,[signal],five,14700),[])
+        self.assertEqual(route.watch_events(ref,14400,1.25,[signal],five,15301),[])
+        self.assertEqual(route.watch_events(ref,14400,1.25,[signal],five,14700,15000),[])
+
+    @patch('urllib.request.build_opener')
+    def test_watch_stages_use_new_destination(self,opener):
+        post=opener.return_value.open
+        post.return_value.__enter__.return_value.status=200
+        post.return_value.__enter__.return_value.read.return_value=b'{"id":"101","guild_id":"22","channel_id":"33"}'
+        ref=Bar(0,100,111,89,105)
+        signal=dict(id='4h-14400--1',side=-1,start=14400,range=[89,111],
+                    events=[['Potential',14700]])
+        events=[dict(e,symbol='DEMO_USDT') for e in route.watch_events(
+            ref,14400,1.25,[signal],[Bar(14400,105,112,104,108)],14700)]
+        self.q.submit(events)
+        with patch('market_charts.attachments',return_value=[]):
+            for _ in events:
+                self.assertEqual(self.q.send(14701),'Sent')
+                self.assertEqual(post.call_args.args[0].full_url,self.env[route.WATCH]+'?wait=true')
 
     def test_confirmation(self):
         self.assertEqual(route.milestones([self.s],{14400:1.999},28800),[])
