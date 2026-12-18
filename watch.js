@@ -240,6 +240,43 @@ function transitions(rows){
  while($('log').children.length>30)$('log').lastChild.remove()
  if('Notification' in window&&Notification.permission==='granted')try{new Notification('Trading Floor · Paper',{body:message,tag:'crt-watch'})}catch{}
 }
+function showProfit(){
+ const p=data?.health?.journal?.profit
+ if(!p)return
+ const v=p[$('profitBasis').value],a=p.assumptions
+ const display=x=>Number(x.toFixed(5))+'R'
+ $('profitTitle').textContent=v.count?display(v.net)+' estimated net · '+display(v.drawdown)+' max drawdown':'Waiting for the first TP or SL'
+ $('profitSample').textContent=p.fills.count+' distinct fills · '+p.setups.count+' closed setups'
+ $('assumptions').textContent='Estimated per side: '+a.fee_bps+' bps fee and '+a.slippage_bps+' bps slippage. Funding: '+a.funding_bps_8h+' bps per 8h, prorated. Positive rates charge longs and credit shorts. Distinct fills combine matching pair, side, fill candle and levels. Each fill risks 1R. Drawdown uses closed results only.'
+ const box=$('profitNumbers'),svg=$('equity')
+ box.replaceChildren()
+ svg.replaceChildren()
+ svg.style.display=v.count?'block':'none'
+ $('costDetail').textContent=''
+ if(!v.count)return
+ for(const [label,value] of [['Gross',display(v.gross)],['Estimated net',display(v.net)],['Average net',display(v.average)],['Max drawdown',display(v.drawdown)],['Positive after costs',v.positive+' / '+v.count]]){
+  const el=cell(box,'div','')
+  cell(el,'small',label)
+  cell(el,'b',value)
+ }
+ $('costDetail').textContent='Fees '+display(v.feeR)+' · Slippage '+display(v.slippageR)+' · Funding '+display(v.fundingR)+' (negative is a credit)'
+ const values=[0,...v.curve.map(point=>point[1])]
+ const hi=Math.max(...values),lo=Math.min(...values)
+ const y=n=>hi===lo?60:12+88*(hi-n)/(hi-lo)
+ function shape(tag,attrs,label=''){
+  const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+  for(const [k,val] of Object.entries(attrs))el.setAttribute(k,val)
+  el.textContent=label
+  svg.append(el)
+ }
+ for(const n of hi===lo?[hi]:[hi,lo]){
+  shape('text',{x:2,y:y(n)+5,fill:'#a9bfd5','font-size':12},Number(n.toPrecision(4))+'R')
+ }
+ shape('line',{x1:76,x2:632,y1:y(0),y2:y(0),stroke:'#7991ae','stroke-dasharray':'5 5'})
+ shape('polyline',{points:values.map((n,i)=>(76+i*556/(values.length-1))+','+y(n)).join(' '),stroke:v.net<0?'#ff807f':'#47e2bc','stroke-width':2.5,fill:'none'})
+ shape('text',{x:6,y:124,fill:'#a9bfd5','font-size':13},'Net R by close · UTC · '+date(v.curve[0][0])+' to '+date(v.curve.at(-1)[0]))
+}
+$('profitBasis').onchange=showProfit
 function performanceTable(){
  const j=data?.health?.journal
  if(!j?.groups)return
@@ -253,7 +290,7 @@ function performanceTable(){
   const tr=cell(list,'tr','')
   cell(tr,'td',r.label)
   for(const n of [r.total,r.closed+(r.closed>0&&r.closed<30?'*':''),r.TP,r.SL,r.rate==null?'—':r.rate+'%'])cell(tr,'td',n)
-  for(const x of [r.closed?r.gross:null,r.average])cell(tr,'td',fmt(x),x>0?'up':x<0?'down':'')
+  for(const x of [r.closed?r.gross:null,r.average,r.net])cell(tr,'td',fmt(x),x>0?'up':x<0?'down':'')
  }
  $('emptyPerf').textContent=rows.length?'':j.groups.pair.length?'No pairs match this search.':'Waiting for the first Ready setup.'
  $('perfCount').textContent=j.groups.pair.length+' pairs · '+((j.counts.TP||0)+(j.counts.SL||0))+' closed'
@@ -265,6 +302,7 @@ function showJournal({journal:j,discord,completed,discord_at,discord_queue,disco
  const token=[completed,discord_at,discord,discord_queue,discord_dropped].join('|')
  if(!j||lastJournal===token)return
  lastJournal=token
+ showProfit()
  performanceTable()
  const c=j.counts,w=c.TP||0,l=c.SL||0
  $('paperTitle').textContent='Paper journal · '+(w+l)+' resolved · '+(j.rate==null?'Win rate pending':j.rate+'% wins')+' · '+j.gross+'R gross'
@@ -324,6 +362,10 @@ async function loadTimeline(){
    box.style.cssText='padding:12px 0;border-bottom:1px solid var(--stroke);line-height:1.7'
    cell(box,'strong',t.symbol+' · '+side(t.side)+' · '+t.status+(t.result==null?'':' · '+fmt(t.result)+'R'),t.status==='SL'?'down':t.status==='TP'?'up':'')
    cell(box,'div',t.stages.map(([label,when])=>label+' '+date(when)).join(' → '))
+   if(t.costs){
+    const c=t.costs
+    cell(box,'div','Est. net '+fmt(c.netR)+'R · Fees '+fmt(c.feeR)+'R · Slippage '+fmt(c.slippageR)+'R · Funding '+fmt(c.fundingR)+'R',c.netR<0?'down':'up')
+   }
    const lv=t.levels
    cell(box,'div','Entry '+fmt(lv.entry)+' · SL '+fmt(lv.sl)+' · TP '+fmt(lv.tp),'muted')
    cell(box,'span','Discord · '+t.delivery+'  ')

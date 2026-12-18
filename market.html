@@ -17,12 +17,25 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 .performance th,.performance td{display:table-cell}
 .performance input[hidden]{display:none}
 .performance select{max-width:100%}
+#profitNumbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px;margin:12px 0}
+#profitNumbers b{display:block;font-size:19px;margin-top:5px}
 </style></head>
 <body><main>
 <header><strong><span class="up">▥</span> Trading Floor</strong><span class="eyebrow up">PAPER</span><span class="right muted" id="health">Connecting…</span><button id="notify" aria-pressed="false">Alerts off</button></header>
 <div id="warn" role="status"></div>
 <div class="flex" style="margin-top:14px"><h1>Market watch</h1><small>MEXC · USDT perpetuals · UTC</small></div>
 <div id="totals"></div>
+<details class="performance" id="profitPanel">
+<summary>After costs · <span id="profitTitle">Loading…</span></summary>
+<div class="flex" style="margin:14px 0;flex-wrap:wrap">
+<label>Count <select id="profitBasis"><option value="fills">Distinct fills</option><option value="setups">All setups</option></select></label>
+<small id="profitSample"></small>
+</div>
+<div id="profitNumbers"></div>
+<svg id="equity" role="img" aria-label="Cumulative estimated net R by closing time, starting at zero" viewBox="0 0 640 132" style="width:100%;max-height:190px"></svg>
+<p id="costDetail"></p>
+<small id="assumptions"></small>
+</details>
 <details class="performance" id="timelinePanel">
 <summary>Trade timeline · Discord receipts</summary>
 <div class="flex" style="margin:12px 0">
@@ -55,10 +68,10 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <input id="pairFilter" type="search" placeholder="Filter pairs" aria-label="Filter performance pairs">
 </div>
 <div style="overflow:auto;max-height:330px">
-<table><thead><tr><th scope="col" id="groupLabel">Group</th><th>Setups</th><th>Closed</th><th>TP</th><th>SL</th><th>Win %</th><th>Gross R</th><th>Avg R</th></tr></thead><tbody id="perfBody"></tbody></table>
+<table><thead><tr><th scope="col" id="groupLabel">Group</th><th>Setups</th><th>Closed</th><th>TP</th><th>SL</th><th>Win %</th><th>Gross R</th><th>Avg gross R</th><th>Est. net R</th></tr></thead><tbody id="perfBody"></tbody></table>
 </div>
 <p id="emptyPerf"></p>
-<small>All forward setups · Only TP and SL count as closed · Before costs · Fewer than 30 closed trades marked *<br>Sessions use fixed 8-hour UTC windows at Ready. ATR uses the prior 14 periods. Older setups may lack ATR.</small>
+<small>All forward setups · Only TP and SL count as closed · Win % uses TP and SL · Fewer than 30 closed trades marked *<br>Sessions use fixed 8-hour UTC windows at Ready. ATR uses the prior 14 periods. Older setups may lack ATR.</small>
 </details>
 <nav>
 <input id="find" type="search" placeholder="Search symbol" aria-label="Search symbol">

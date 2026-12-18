@@ -5,6 +5,7 @@ import os
 import re
 import urllib.request
 import market_charts
+import profitability
 import lifecycle
 import logging
 import urllib.error
@@ -79,10 +80,10 @@ def record(db, cohort, sym, candidates, bars, now):
 
 def breakdown(db, key):
     groups = {name:{} for name in ('direction','atr','session','pair')}
-    for symbol, state, side, ready, atr, result in db.execute("""
-            SELECT symbol,status,json_extract(body,'$.side'),json_extract(body,'$.ready'),
-                   json_extract(body,'$.atr'),json_extract(body,'$.R')
-            FROM paper WHERE k=?""", (key,)):
+    for body, in db.execute('SELECT body FROM paper WHERE k=?',(key,)):
+        t=json.loads(body)
+        symbol,state,side,ready,atr=t['symbol'],t['status'],t['side'],t['ready'],t.get('atr')
+        costs=profitability.net_trade(t)
         hour = ready // 3600 % 24
         session = ('Asia 00–08','Europe 08–16','Americas 16–24')[hour // 8]
         band = ('Unknown' if atr is None else '< 1×' if atr < 1 else
@@ -90,17 +91,18 @@ def breakdown(db, key):
         labels = dict(direction='Long' if side == 1 else 'Short', atr=band,
                       session=session, pair=symbol)
         for dimension, label in labels.items():
-            row = groups[dimension].setdefault(label,dict(label=label,total=0,TP=0,SL=0,gross=0))
+            row = groups[dimension].setdefault(label,dict(label=label,total=0,TP=0,SL=0,gross=0,net=0))
             row['total'] += 1
             if state in ('TP','SL'):
                 row[state] += 1
-                row['gross'] += result
+                row['gross'] += t['R']
+                row['net'] += costs['netR']
     for dimension, rows in groups.items():
         for row in rows.values():
             n = row['TP'] + row['SL']
             row.update(closed=n, rate=round(100*row['TP']/n,2) if n else None,
                        average=round(row['gross']/n,3) if n else None,
-                       gross=round(row['gross'],2))
+                       gross=round(row['gross'],2),net=round(row['net'],5) if n else None)
         groups[dimension] = sorted(rows.values(),key=lambda r:(-r['closed'],-r['total'],r['label']))
     return groups
 
@@ -113,10 +115,12 @@ def report(db, cohort, now):
                total(json_extract(body,'$.R')) FROM paper WHERE k=?""", (now-900,key)).fetchone()
     recent = [json.loads(row[0]) for row in db.execute("""
         SELECT body FROM paper WHERE k=? ORDER BY json_extract(body,'$.updated') DESC LIMIT 50""", (key,))]
+    profit=profitability.performance(json.loads(row[0]) for row in db.execute(
+        "SELECT body FROM paper WHERE k=? AND status IN ('TP','SL') ORDER BY symbol,setup",(key,)))
     closed = counts.get('TP',0) + counts.get('SL',0)
     return dict(start=cohort[1], counts=counts, stale=stale, gross=round(gross,2),
                 rate=round(100*counts.get('TP',0)/closed,2) if closed else None,
-                recent=recent, groups=breakdown(db,key))
+                recent=recent, groups=breakdown(db,key),profit=profit)
 
 
 class Direct(urllib.request.HTTPRedirectHandler):

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import re
 import urllib.request
+from profitability import net_trade
 
 PHT = timezone(timedelta(hours=8))
 LINK = re.compile(r'https://discord\.com/channels/\d+/\d+/\d+')
@@ -62,7 +63,7 @@ def timeline(db, cohort, scope, symbol='', phase='', offset=0):
     for body,state,root,latest in rows[:25]:
         t=json.loads(body)
         items.append(dict(symbol=t['symbol'],side=t['side'],status=t['status'],levels=t['levels'],
-                          stages=stages(t),result=t.get('R'),delivery=state or 'No receipt',
+                          stages=stages(t),result=t.get('R'),costs=net_trade(t),delivery=state or 'No receipt',
                           root=root if LINK.fullmatch(root or '') else None,
                           latest=latest if LINK.fullmatch(latest or '') else None))
     return dict(items=items,more=len(rows)>25)
