@@ -1,0 +1,40 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Trading Floor · Strategy builder</title>
+<style>body{background:#0c131e;color:#e3ecf5;font:16px system-ui;margin:5% auto;padding:0 5%;max-width:800px}section{background:#141f2f;border:1px solid #2c4056;border-radius:15px;padding:24px;margin:22px 0}h1{letter-spacing:-1px}small,p{color:#a2b4cc}label{display:inline-block;margin:10px 20px 10px 0}input,button,select{accent-color:#54dfbb;background:#0c131e;padding:12px;color:white;font:inherit;border:1px solid #31465f;border-radius:8px;max-width:95%}input[type=number]{display:block;width:120px;margin-top:7px}button{cursor:pointer}button.primary{background:#54dfbb;color:#0a2923;font-weight:bold}i{color:#54dfbb}output{color:#ffb57c}h2{font-size:18px;margin-top:0}</style>
+<i>TRADING FLOOR &nbsp; / &nbsp; PAPER ONLY</i><h1>Strategy builder</h1><p>Build a fresh scanner configuration. Each variation runs independently on the same public candles.</p>
+<form id=form><section><h2>01 &nbsp; Market data</h2>
+<label><input type=checkbox id=mexc checked> MEXC</label><label><input type=checkbox id=bybit> Bybit</label><br>
+<label>USDT perpetual pairs<br><input id=symbols required size=45 value="BTC_USDT, ETH_USDT"></label>
+<label>Poll seconds<input type=number id=poll min=15 value=60 required></label></section>
+<section><h2>02 &nbsp; CRT Fibonacci</h2>
+<label>Version name &nbsp; <input id=version required maxlength=30 value="CRT v1"></label>
+<p>CRT → optional gap → structure</p><div id=profiles></div>
+<label>Entry<input type=number required min=.001 max=.999 step=any id=entry value=.382></label><label>Stop<input type=number required min=1 step=any id=sl value=1.05></label><label>Target<input type=number required max=-.001 step=any id=tp value=-2></label><label>Expiry hours<input type=number required min=1 max=168 id=hours value=24></label>
+<p><label>4H minimum range / prior ATR(14) <input id=atrMin type=number min=0 step=any value=0 required></label> 0 disables filtering. Use a new version name when testing a threshold.</p><p id=rr></p><button type=button id=add>+ Add variation</button><div id=versions></div></section>
+<p>With no saved variations, export uses the displayed form. Otherwise only added variations are included. Replace settings.json in the project and restart the scanner. Removed versions stop tracking pending trades.</p>
+<button class=primary>Download settings.json</button> <output id=msg></output></form>
+<script>
+const $=id=>document.getElementById(id), saved=[]
+for(let text of ['1h → 5m → 1m','4h → 15m → 5m','1d → 1h → 15m','1w → 4h → 1h'])$('profiles').innerHTML+='<label><input type=checkbox value="'+text.split(' ')[0]+'" '+(text.startsWith('4h')?'checked':'')+'>'+text+'</label>'
+function current(){
+ const s={name:$('version').value.trim(),engine:'crt',profiles:[...document.querySelectorAll('#profiles input:checked')].map(x=>x.value)}
+ for(let k of ['entry','sl','tp','hours'])s[k]=Number($(k).value)
+ if(!/^[A-Za-z0-9 ._-]+$/.test(s.name)||!s.profiles.length)throw Error('Check the name and select a timeframe.')
+ if(+$('atrMin').value>0){
+  if(s.profiles.join(',')!=='4h')throw Error('Select only the 4h profile for ATR testing.')
+  s.min_reference_atr=+$('atrMin').value
+ }
+ return s
+}
+function list(){
+ $('versions').replaceChildren()
+ saved.forEach((s,i)=>{let p=document.createElement('p');p.textContent=s.name+' · '+s.profiles.join(', ')+(s.min_reference_atr?' ATR x'+s.min_reference_atr:'')+' · '+[s.entry,s.sl,s.tp].join(' / ')+'  ';let b=document.createElement('button');b.type='button';b.textContent='Remove';b.onclick=()=>{saved.splice(i,1);list()};p.append(b);$('versions').append(p)})
+}
+$('form').oninput=()=>{$('rr').textContent='Gross reward per unit risk   '+((+$('entry').value-$('tp').value)/($('sl').value-$('entry').value)).toFixed(3)+' R'}
+$('form').oninput()
+$('add').onclick=()=>{try{if(!$('form').reportValidity())return;let s=current();if(saved.some(x=>x.name===s.name))throw Error('Choose a new version name.');saved.push(s);list();$('msg').value=''}catch(e){$('msg').value=e.message}}
+$('form').onsubmit=e=>{e.preventDefault();try{
+ const c={paper_costs:{fee_bps:2,slippage_bps:1,funding_bps_8h:1},exchanges:['MEXC','Bybit'].filter(x=>$(x.toLowerCase()).checked),symbols:[...new Set($('symbols').value.trim().toUpperCase().split(/[,\s]+/))],poll_seconds:+$('poll').value,strategies:saved.length?saved:[current()]}
+ if(!c.exchanges.length||c.symbols.some(x=>!(/^[A-Z0-9]{1,25}_USDT$/).test(x)))throw Error('Check exchange and symbol format.')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(c,null,2)]));a.download='settings.json';a.click();$('msg').value='Configuration exported.'
+}catch(err){$('msg').value=err.message}}
+</script></html>

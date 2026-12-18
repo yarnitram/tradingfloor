@@ -1,0 +1,166 @@
+"""All timestamps are UTC seconds. Bars labelled by OPEN time."""
+from typing import NamedTuple
+
+class Bar(NamedTuple):
+    t:int
+    o:float
+    h:float
+    l:float
+    c:float
+
+TF={'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400,'1w':604800}
+PROFILES={'1h':('5m','1m'),'4h':('15m','5m'),'1d':('1h','15m'),'1w':('4h','1h')}
+
+def structure(bars,sec,n=5):
+    # Only make a pivot visible after all right-hand bars have closed.
+    highs, lows, events, history = [],[],[],[]
+    used=set()
+    direction=0
+    protected=None
+    for i,b in enumerate(bars):
+        if i>=2*n:
+            w=bars[i-2*n:i+1]
+            p=w[n]
+            others=w[:n]+w[n+1:]
+            if p.h>max(x.h for x in others): highs.append((p.t,p.h))
+            if p.l<min(x.l for x in others): lows.append((p.t,p.l))
+        if not highs or not lows: continue
+        end=b.t+sec
+        for side,levels,origins in [(1,highs,lows),(-1,lows,highs)]:
+            key,level=protected if direction==-side and protected else levels[-1]
+            price=b.c if sec<=900 else (b.h if side==1 else b.l)
+            if (side,key) in used or side*(price-level)<=0: continue
+            used.add((side,key))
+            origin=origins[-1]
+            wick=b.h if side==1 else b.l
+            if direction!=side and side*(wick-origin[1])>0:
+                events.append(dict(time=end,side=side,origin=origin[1],wick=wick,broken=level,
+                                   kind='MSS' if abs(b.c-b.o)>.6*(b.h-b.l) else 'CHoCH'))
+            direction,protected=side,origin
+            break
+        trend=0
+        if min(len(highs),len(lows))>=2:
+            for d in [1,-1]:
+                if all(d*(v[-1][1]-v[-2][1])>0 for v in (highs,lows)): trend=d
+        intact=protected and direction*(b.c-protected[1])>0
+        bias=direction if trend==direction and intact else 0
+        history.append((end,{1:'Bullish',-1:'Bearish',0:'Neutral'}[bias]))
+    return events,history
+
+def gaps(bars,side):
+    out={}
+    for i in range(2,len(bars)):
+        a,b=bars[i-2],bars[i]
+        if b.l>a.h: d,lo,hi=1,a.h,b.l
+        elif b.h<a.l: d,lo,hi=-1,b.h,a.l
+        else: continue
+        flip=False
+        for x in bars[i+1:]:
+            if (x.c<lo if d==1 else x.c>hi):
+                if flip: break
+                d,flip=-d,True
+        else:
+            if d==side: out['iFVG' if flip else 'FVG']=[lo,hi]
+    return out
+
+def levels(origin,wick,cfg):
+    return {k:round(wick+(origin-wick)*cfg[k],12) for k in ('entry','sl','tp')}
+
+def hit(b,price,d):
+    return b.l<=price if d==1 else b.h>=price
+
+def reference_scores(bars):
+    """Index C1 high-low / previous Wilder ATR(14) by C2 open time."""
+    prev=atr=None
+    seed=[]
+    scores={}
+    for c in bars:
+        if prev is None or c.t!=prev.t+14400:
+            prev,atr,seed=c,None,[]
+            continue
+        if atr is not None and atr>0:
+            scores[c.t+14400]=(c.h-c.l)/atr
+        tr=max(c.h,prev.c)-min(c.l,prev.c)
+        if atr is None:
+            seed.append(tr)
+            if len(seed)==14:atr=sum(seed)/14
+        else:
+            atr+=(tr-atr)/14
+        prev=c
+    return scores
+
+def atr_limit(cfg):
+    v=cfg.get('min_reference_atr',0)
+    if type(v) not in (float,int) or not 0<=v<float('inf'):
+        raise ValueError('Invalid minimum reference ATR')
+    if v and cfg['profiles']!=['4h']:
+        raise ValueError('Reference ATR requires the 4h profile alone')
+    return v
+
+def scan(data,frame,cfg,now):
+    mid,small=PROFILES[frame]
+    sec=TF[small]
+    big=data[frame]
+    minimum=atr_limit(cfg)
+    scores=reference_scores(big) if minimum else {}
+    bars=[x for x in data[small] if x.t+sec<=now]
+    changes,_=structure(bars,sec)
+    histories={k:structure([x for x in v if x.t+TF[k]<=now],TF[k])[1] for k,v in data.items()}
+    results=[]
+    for ref,b in zip(big,big[1:]):
+        if b.t>now: continue
+        if minimum and scores.get(b.t,0)<minimum: continue
+        end=b.t+TF[frame]
+        segment=[x for x in data[small] if b.t<=x.t<min(end,now)]
+        if not segment or segment[0].t!=b.t: continue
+        sides=[d for d in (1,-1) if (b.l<ref.l if d==1 else b.h>ref.h)]
+        for d in sides:
+            swept=next((min(now,x.t+sec) for x in segment if (x.l<ref.l if d==1 else x.h>ref.h)),None)
+            if not swept: continue
+            r=dict(id=f'{frame}-{b.t}-{d}',frame=frame,mid=mid,small=small,side=d,
+                   start=b.t,close=end,expires=end+cfg['hours']*3600,range=[ref.l,ref.h],events=[])
+            results.append(r)
+            def mark(state,t):
+                r.update(status=state,updated=t)
+                r['events'].append([state,t])
+            mark('Potential',swept)
+            if now<end or segment[-1].t+sec!=end: continue
+            if len(sides)>1 or not ref.l<b.c<ref.h:
+                mark('Two-sided' if len(sides)>1 else 'Failed CRT',end)
+                continue
+            mark('Confirmed',end)
+            for e in changes:
+                t=e['time']
+                if e['side']!=d or t<swept or t>=r['expires']: continue
+                lv=levels(e['origin'],e['wick'],cfg)
+                if any(hit(x,lv['entry'],d) for x in segment if x.t>=t):
+                    r.setdefault('missed',[]).append(t)
+                    continue
+                ready=max(t,end)
+                r.update(levels=lv,signal=e,early=t<end,ready=ready)
+                mark('Ready',ready)
+                break
+            snap=r.get('ready',end)
+            r['bias']={k:next((v for t,v in reversed(h) if t<=snap),'Neutral') for k,h in histories.items()}
+            r['zones']=gaps([x for x in data[mid] if x.t+TF[mid]<=snap][-60:],d)
+            if 'levels' in r:
+                for x in data[small]:
+                    if x.t<ready or x.t>=now: continue
+                    if 'fill' not in r:
+                        if x.t>=r['expires']: break
+                        if not hit(x,lv['entry'],d): continue
+                        r['fill']=min(now,x.t+sec)
+                        mark('Open',x.t+sec)
+                    if x.t+sec>now: break
+                    stop=hit(x,lv['sl'],d)
+                    win=hit(x,lv['tp'],-d)
+                    if stop or win:
+                        if win and (stop or r['fill']==x.t+sec):
+                            mark('Ambiguous',x.t+sec)
+                        else:
+                            mark('SL' if stop else 'TP',x.t+sec)
+                            r['R']=-1 if stop else abs((lv['tp']-lv['entry'])/(lv['sl']-lv['entry']))
+                        break
+            if 'fill' not in r and now>=r['expires']: mark('Expired',r['expires'])
+    return results
+

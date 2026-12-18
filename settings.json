@@ -1,0 +1,9 @@
+{
+  "exchanges":["MEXC"],
+  "symbols":["BTC_USDT","ETH_USDT"],
+  "strategies":[
+    {"name":"CRT v1","engine":"crt","profiles":["4h"],"entry":0.382,"sl":1.05,"tp":-2,"hours":24}
+  ],
+  "poll_seconds":60,
+  "paper_costs":{"fee_bps":2,"slippage_bps":1,"funding_bps_8h":1}
+}

@@ -1,0 +1,16 @@
+services:
+  scanner:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - ./data:/floor/data
+      - ./settings.json:/floor/settings.json:ro
+    environment:
+      DISCORD_WEBHOOK: ${DISCORD_WEBHOOK:-}
+  dashboard:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:8787:80"
+    volumes:
+      - ./data/market:/usr/share/nginx/html:ro
+    restart: unless-stopped

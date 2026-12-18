@@ -1,0 +1,59 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Trading Floor · Paper journal</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b111a;color:#eaf0f9;font:15px 'Segoe UI',sans-serif}main{max-width:1480px;margin:auto;padding:26px 4%}header,nav,.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{padding-bottom:23px;border-bottom:1px solid #293544}b{font-size:21px;letter-spacing:-.6px}i{font-style:normal;color:#51e1bd}small,.sub{color:#98acc0;font-size:13px}.right{margin-left:auto}.tag{background:#2b261c;color:#ffd087;padding:7px 12px;border-radius:5px;font-size:12px;font-weight:bold;letter-spacing:1px}h1{font-size:32px;letter-spacing:-1px;margin:26px 0 8px}h2{font-size:18px;margin:0 0 14px}nav{margin:24px 0 16px}button,select,a{font:inherit;cursor:pointer;color:#c6d5e7;background:#172233;border:1px solid #2a3a50;padding:10px 15px;border-radius:8px;text-decoration:none}button:hover,a:hover,button.active{color:#4be0bc;border-color:#44bca4;background:#112c2e}section,.box{background:#111a27;border:1px solid #233144;border-radius:13px;padding:19px}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0}.value{display:block;font-size:28px;font-weight:600;margin:7px 0 0;font-variant-numeric:tabular-nums}.layout{display:grid;grid-template-columns:minmax(295px,1fr) minmax(0,2.55fr);gap:16px}.list{max-height:670px;overflow:auto}.item{width:100%;text-align:left;display:block;margin:9px 0;padding:15px}.item strong{font-size:16px}.item small{display:block;margin-top:8px}.item span{float:right}img{display:block;width:100%;border-radius:10px}.timeline{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0 2px}.timeline div{border-left:2px solid #48d2b1;padding-left:10px}#error{color:#ff9f92;white-space:pre-line}#detail{min-width:0}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b3c6dc}details{margin-top:18px}.muted{color:#e3b36e}footer{margin:22px 0;line-height:1.7} @media(max-width:850px){.layout{grid-template-columns:1fr}.list{max-height:230px}#stats{grid-template-columns:1fr 1fr}.right{margin-left:0}section{padding:11px}}
+</style><main>
+<header><svg width="34" height="34" viewBox="0 0 34 34" fill="#52dfb7"><path d="M1 11h7v21H1zM13 2h7v23h-7zM25 7h7v12h-7z"/></svg><b>Trading Floor</b><small>Futures research</small><div class="right tag" id=mode></div><button onclick="location.reload()">Refresh</button></header>
+<h1>CRT signal journal</h1><div id=info class=sub></div><p id=error></p>
+<nav><select id=market aria-label=Market></select><select id=profile aria-label=Timeframe></select><select id=status aria-label=Status></select><label>4H range <select id="atr" aria-label="Minimum reference ATR"><option value="0">ATR off</option><option value="1">1.0x ATR</option><option value="1.25">1.25x ATR</option><option value="1.5">1.5x ATR</option><option value="2">2.0x ATR</option></select></label><button id=exporter class=right>Export selection ↓</button></nav>
+<p class=sub id=atrNote></p><div id=stats></div><p class=sub id=scenario></p><div class=layout><section><h2>Setups</h2><div class=list id=list></div></section><section id=detail></section></div>
+<footer class=sub>All times in Manila · Gross R excludes fees, funding and slippage. Ambiguous outcomes are excluded from win rate. A snapshot only updates after another scan and a refresh.<details><summary>Scanner configuration</summary><pre id=config></pre></details></footer></main>
+<script>
+const d=/*DATA*/, $=x=>document.getElementById(x),rows=d.rows
+$('mode').textContent=d.mode.toUpperCase()+'  /  PAPER'
+$('info').textContent=d.asof+'   ·   '+rows.length+' of '+d.total+' records   ·   '+(d.mode.includes('Synthetic')?'Illustrative candles only. No exchange connection.':'Last scan attempt. Check feed errors before using records.')
+$('error').textContent=d.errors.join('\n')
+$('config').textContent=JSON.stringify(d.settings,null,2)
+const time=t=>new Date(t*1000).toLocaleString('en-GB',{timeZone:'Asia/Manila',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
+const filters={market:r=>r.exchange+' '+r.symbol,profile:r=>r.name+' · '+r.frame,status:r=>r.status}
+for(let [id,f] of Object.entries(filters)){
+ $(id).add(new Option('All '+id+'s',''))
+ for(let v of new Set(rows.map(f)))$(id).add(new Option(v,v))
+ $(id).onchange=render
+}
+function detail(r,button){
+ document.querySelectorAll('.item').forEach(x=>x.classList.toggle('active',button===x))
+ $('detail').innerHTML='<div class=flex><h2>'+r.name+' · '+r.frame+' → '+r.mid+' → '+r.small+'</h2><a class=right download="'+r.key+'.png" href="data:image/png;base64,'+r.png+'">Save PNG ↓</a></div><br><img alt="Paper setup chart" src="data:image/png;base64,'+r.png+'"><div class=timeline>'+r.events.map(([s,t])=>'<div>'+s+'<br><small>'+time(t)+'</small></div>').join('')+'</div><details><summary>Signal data and rules</summary><pre id=raw></pre></details>'
+ if(r.netR!=null){
+ const p=document.createElement('p')
+ p.textContent='Gross '+r.R.toFixed(3)+' R · Fees '+r.feeR.toFixed(3)+' R · Slippage '+r.slippageR.toFixed(3)+' R · Funding '+r.fundingR.toFixed(3)+' R · Net '+r.netR.toFixed(3)+' R'
+ $('detail').querySelector('details').before(p)
+ }
+ if(r.frame==='4h'){
+  const p=document.createElement('p')
+  p.textContent='Reference range / prior ATR(14): '+(r.referenceATR==null?'insufficient history':r.referenceATR.toFixed(3)+'x')
+  $('detail').querySelector('details').before(p)
+ }
+ $('raw').textContent=JSON.stringify({...r,png:undefined},null,2)
+}
+try{$('atr').value=localStorage.getItem('crt4hMin')||'0'}catch{}
+$('atr').onchange=()=>{try{localStorage.setItem('crt4hMin',$('atr').value)}catch{} render()}
+function render(){
+ const minimum=Number($('atr').value)
+ $('atrNote').textContent=minimum?'Paper preview: first 4H candle high minus low must be at least '+minimum+' times its prior ATR(14). Missing history and other timeframes excluded.':'ATR off. Showing all eligible ranges. This preview filters the displayed records and export only.'
+ const a=rows.filter(r=>(!minimum||(r.frame==="4h" && r.referenceATR>=minimum)) && Object.entries(filters).every(([id,f])=>!$(id).value||$(id).value===f(r)))
+ const trades=[...new Map(a.filter(r=>r.execution).map(r=>[r.execution,r])).values()]
+ const closed=trades.filter(r=>r.netR!=null),wins=closed.filter(r=>r.netR>0).length
+ const costs=d.settings.paper_costs
+ $('scenario').textContent='Illustrative costs · '+costs.fee_bps+' bps fee + '+costs.slippage_bps+' bps slippage per side · '+costs.funding_bps_8h+' bps / 8h prorated (positive means longs pay) · '+(a.filter(r=>r.execution).length-trades.length)+' overlapping fills counted once.'
+ $('stats').innerHTML=[['Setups',a.length],['Open trades',trades.filter(r=>r.status==='Open').length],['Net win rate · '+closed.length+' resolved',closed.length?(wins/closed.length*100).toFixed(1)+'%':'—'],['Net / gross R',closed.length?['netR','R'].map(k=>closed.reduce((n,r)=>n+r[k],0).toFixed(2)).join(' / '):'—']].map(([k,v])=>'<div class=box><small>'+k+'</small><span class=value>'+v+'</span></div>').join('')
+ $('list').innerHTML='';$('detail').textContent='No matching setups.'
+ for(const r of a){
+ const b=document.createElement('button');b.className='item'
+ b.innerHTML='<span class=muted>'+r.status+'</span><strong>'+r.symbol.replace('_','/')+'</strong><small>'+r.exchange+' · '+r.frame+' · '+(r.side===1?'<i>LONG</i>':'SHORT')+' · '+time(r.updated)+'</small>'
+ b.onclick=()=>detail(r,b);$('list').append(b)
+ }
+ if(a.length) $('list').children[a.findIndex(r=>r.levels)===-1?0:a.findIndex(r=>r.levels)].click()
+ $('exporter').onclick=()=>{const e=document.createElement('a');e.download='paper-selection.json';e.href=URL.createObjectURL(new Blob([JSON.stringify(a.map(({png,...x})=>x),null,2)]));e.click();setTimeout(()=>URL.revokeObjectURL(e.href),1000)}
+}
+render()
+</script></html>
