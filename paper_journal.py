@@ -4,6 +4,8 @@ import json
 import os
 import re
 import urllib.request
+import market_charts
+import logging
 import urllib.error
 
 from engine import hit
@@ -131,15 +133,29 @@ def digest(events, now, last):
     if not fresh:
         return last
     lines = [f'MEXC · CRT paper · {len(fresh)} updates']
-    for t in list(fresh.values())[:10]:
+    items = list(fresh.values())[:10]
+    for t in items:
         lv = t['levels']
         direction = 'Long' if t['side']==1 else 'Short'
         lines.append(f"{t['symbol']} {direction} {t['status']} · Entry {lv['entry']} SL {lv['sl']} TP {lv['tp']}")
     try:
         payload = json.dumps(dict(content='\n'.join(lines)[:1950],allowed_mentions={'parse':[]})).encode()
-        req = urllib.request.Request(url,payload,{'Content-Type':'application/json','User-Agent':'TradingFloor/1.0'})
-        with urllib.request.build_opener(Direct()).open(req,timeout=5) as res:
-            return 'Sent' if 200 <= res.status < 300 else 'Failed'
+        files = market_charts.attachments(items)
+        body, mime = market_charts.multipart(payload, files) if files else (payload,'application/json')
+        def post(data, content_type):
+            req = urllib.request.Request(url,data,{'Content-Type':content_type,'User-Agent':'TradingFloor/1.0'})
+            with urllib.request.build_opener(Direct()).open(req,timeout=12 if files else 5) as res:
+                return 'Sent' if 200 <= res.status < 300 else 'Failed'
+        try:
+            status = post(body,mime)
+            if files and status == 'Sent':
+                logging.getLogger('tfmarket.charts').info('Delivered %d paper charts',len(files))
+            return status
+        except urllib.error.HTTPError as error:
+            if not files or error.code not in (400,413):
+                raise
+            error.close()
+            return post(payload,'application/json')
     except urllib.error.HTTPError as exc:
         exc.close()
         return 'Rate limited' if exc.code == 429 else 'Failed'

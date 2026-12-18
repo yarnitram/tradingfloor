@@ -1,0 +1,53 @@
+"""Prepare Discord attachments in the alert thread using only cached candles."""
+from pathlib import Path
+import logging
+import os
+import re
+
+from market_history import load
+
+
+def render(event, root=Path('data/market-v2/candles')):
+    from chart import chart
+    symbol = event['symbol']
+    if not re.fullmatch(r'[A-Za-z0-9]{1,48}_USDT', symbol):
+        raise ValueError('Unsupported symbol')
+    match = re.fullmatch(r'4h-(\d+)-(-?1)', event['id'])
+    if not match:
+        raise ValueError('Unsupported setup')
+    close = int(match[1]) + 14400
+    data = load(root / (symbol+'.z'))
+    # Exclude forming candles even if the setup is Open.
+    for frame, step in [('4h',14400),('15m',900),('5m',300)]:
+        cutoff = close if frame == '4h' else event['updated']
+        data[frame] = [b for b in data[frame] if b.t+step <= cutoff]
+        if not data[frame] or data[frame][-1].t+step != cutoff//step*step:
+            raise ValueError('Missing closed candles')
+    row = dict(event, exchange='MEXC', name='CRT 4H', frame='4h', mid='15m',
+               small='5m', close=close, market_chart=True)
+    return chart(row, data)
+
+
+def attachments(events):
+    files = []
+    for i, event in enumerate(events):
+        if event.get('status') == 'Gap' or not event.get('range'):
+            continue
+        try:
+            png = render(event)
+            if len(png) <= 900_000:
+                files.append((f"crt-{i+1}-{event['symbol']}.png", png))
+        except Exception as error:
+            logging.warning('CRT chart unavailable for %s (%s)',event.get('symbol'),type(error).__name__)
+    return files
+
+
+def multipart(payload, files):
+    boundary = 'crt'+os.urandom(16).hex()
+    parts = [(f'--{boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\n'
+              'Content-Type: application/json\r\n\r\n').encode(), payload]
+    for i, (name, png) in enumerate(files):
+        parts.extend([(f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="files[{i}]"; '
+                       f'filename="{name}"\r\nContent-Type: image/png\r\n\r\n').encode(), png])
+    parts.append(f'\r\n--{boundary}--\r\n'.encode())
+    return b''.join(parts), 'multipart/form-data; boundary='+boundary

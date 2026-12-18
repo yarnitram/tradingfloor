@@ -33,3 +33,9 @@ When Discord is configured, committed journal changes wake a separate worker. It
 ## Phase 10 scanner health
 
 Expand Scanner health for the last 12 scans and summary statistics over up to 288 completed scans stored in signals.db. Timing starts at Phase 10. Duration includes worker and journal processing. CPU is process CPU time, not an AWS credit measurement. The 95th percentile uses nearest rank. Stale and unavailable are current snapshot counts. Discord queue counts pending setups, excluding requests already in flight. Delivery status and counters are per service run.
+
+## Phase 11 Discord charts
+
+The alert worker renders a PNG for each eligible setup from the local candle cache. Ready, Open, TP, SL, Expired and Ambiguous updates retain the existing batching and freshness rules. The chart uses closed 5m and 15m bars at the update, plus the 4H view at CRT confirmation. It shows the stored levels, C1 range / prior ATR(14), and bias and zones frozen at Ready. Old setups may lack context. Timestamps are Manila time. No exchange request or disk image archive is required.
+
+Gap, missing history or failed rendering falls back to text for that event. A rejected multipart request with HTTP 400 or 413 gets a single text-only fallback. Rate limits use the existing backoff. Successful attachment counts appear in the tfmarket service journal without webhook details. Install requirements-market.txt before starting.
