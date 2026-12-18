@@ -62,3 +62,7 @@ CRT / optional confluence / entry profiles
 ## Files
 
 engine.py implements strategy rules. feeds.py includes both public market adapters and a synthetic fixture. chart.py renders PNGs. app.py coordinates scans, persistence, dashboard generation and optional messages. dashboard.html is a template, open preview.html instead. The virtual AI office, other strategy families and fee-aware backtesting are outside this prototype.
+
+## Public MEXC candle fallback
+
+Each request starts at api.mexc.com. Network failures and selected server errors trigger a single attempt at api.mexc.co. The live scanner also checks candle freshness, continuity and prices. Inspect scanner logs for fallback use. Explicit API rejections, access denials, rate limits and certificate verification failures do not trigger a second host. The alternate endpoint was tested for public candles only. Never send account credentials to it.
