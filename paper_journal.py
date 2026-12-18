@@ -5,6 +5,7 @@ import os
 import re
 import urllib.request
 import market_charts
+import lifecycle
 import logging
 import urllib.error
 
@@ -123,7 +124,7 @@ class Direct(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def digest(events, now, last):
+def digest(events, now, last, receipts=None):
     url = os.getenv('TFMARKET_DISCORD_WEBHOOK','')
     if not url:
         return 'Off'
@@ -134,18 +135,25 @@ def digest(events, now, last):
         return last
     lines = [f'MEXC · CRT paper · {len(fresh)} updates']
     items = list(fresh.values())[:10]
-    for t in items:
-        lv = t['levels']
-        direction = 'Long' if t['side']==1 else 'Short'
-        lines.append(f"{t['symbol']} {direction} {t['status']} · Entry {lv['entry']} SL {lv['sl']} TP {lv['tp']}")
+    lines.extend(lifecycle.line(t) for t in items)
     try:
         payload = json.dumps(dict(content='\n'.join(lines)[:1950],allowed_mentions={'parse':[]})).encode()
         files = market_charts.attachments(items)
         body, mime = market_charts.multipart(payload, files) if files else (payload,'application/json')
         def post(data, content_type):
-            req = urllib.request.Request(url,data,{'Content-Type':content_type,'User-Agent':'TradingFloor/1.0'})
-            with urllib.request.build_opener(Direct()).open(req,timeout=12 if files else 5) as res:
-                return 'Sent' if 200 <= res.status < 300 else 'Failed'
+            req = urllib.request.Request(url+'?wait=true',data,{'Content-Type':content_type,'User-Agent':'TradingFloor/1.0'})
+            opener=urllib.request.build_opener(Direct())
+            with opener.open(req,timeout=12) as res:
+                if not 200 <= res.status < 300:
+                    return 'Failed'
+                if receipts is not None:
+                    try:
+                        link=lifecycle.receipt(opener,url,json.load(res))
+                        if link:
+                            receipts.append(link)
+                    except Exception:
+                        logging.warning('Discord accepted the update without a usable link')
+                return 'Sent'
         try:
             status = post(body,mime)
             if files and status == 'Sent':

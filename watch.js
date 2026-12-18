@@ -302,6 +302,57 @@ function showScanner(h,rows,now){
   for(const value of [cpu+'s',n,errors])cell(tr,'td',value)
  }
 }
+let timelineOffset=0,timelineVersion=0,timelineTimer
+async function loadTimeline(){
+ if(!$('timelinePanel').open)return
+ const version=++timelineVersion
+ const symbol=$('timelineSymbol').value.trim().toUpperCase().replace('/','_')
+ const phase=$('timelinePhase').value
+ const info=$('timelineInfo'),list=$('timelineRows')
+ const query=new URLSearchParams({symbol,phase,offset:timelineOffset})
+ try{
+  const response=await fetch('/timeline.json?'+query,{signal:AbortSignal.timeout(8000)})
+  if(!response.ok)throw Error()
+  const {items,more}=await response.json()
+  if(version!==timelineVersion)return
+  $('timelinePrev').disabled=!timelineOffset
+  $('timelineNext').disabled=!more
+  info.textContent=items.length?'Trades '+(timelineOffset+1)+'–'+(timelineOffset+items.length)+' · UTC · Discord status is for the latest update':'No matching setups.'
+  list.replaceChildren()
+  for(const t of items){
+   const box=cell(list,'div','')
+   box.style.cssText='padding:12px 0;border-bottom:1px solid var(--stroke);line-height:1.7'
+   cell(box,'strong',t.symbol+' · '+side(t.side)+' · '+t.status+(t.result==null?'':' · '+fmt(t.result)+'R'),t.status==='SL'?'down':t.status==='TP'?'up':'')
+   cell(box,'div',t.stages.map(([label,when])=>label+' '+date(when)).join(' → '))
+   const lv=t.levels
+   cell(box,'div','Entry '+fmt(lv.entry)+' · SL '+fmt(lv.sl)+' · TP '+fmt(lv.tp),'muted')
+   cell(box,'span','Discord · '+t.delivery+'  ')
+   for(const [label,url] of [['First alert',t.root],['Last sent',t.latest===t.root?null:t.latest]]){
+    if(!url)continue
+    const link=cell(box,'a',label,'up')
+    link.style.marginLeft='12px'
+    link.href=url;link.target='_blank';link.rel='noopener noreferrer'
+   }
+  }
+ }catch{
+  if(version===timelineVersion){
+   list.replaceChildren()
+   info.textContent='Timeline unavailable. Check the pair name or connection.'
+  }
+ }
+}
+function resetTimeline(){
+ ++timelineVersion
+ timelineOffset=0
+ clearTimeout(timelineTimer)
+ timelineTimer=setTimeout(loadTimeline,250)
+}
+$('timelinePanel').ontoggle=loadTimeline
+$('timelineSymbol').oninput=resetTimeline
+$('timelinePhase').onchange=resetTimeline
+$('timelinePrev').onclick=()=>{timelineOffset=Math.max(0,timelineOffset-25);loadTimeline()}
+$('timelineNext').onclick=()=>{timelineOffset+=25;loadTimeline()}
+setInterval(loadTimeline,15000)
 async function poll(){
  try{
   const res=await fetch('/market.json',{cache:'no-store',signal:AbortSignal.timeout(12000)})

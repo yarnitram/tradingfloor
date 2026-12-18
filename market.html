@@ -23,6 +23,16 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <div id="warn" role="status"></div>
 <div class="flex" style="margin-top:14px"><h1>Market watch</h1><small>MEXC · USDT perpetuals · UTC</small></div>
 <div id="totals"></div>
+<details class="performance" id="timelinePanel">
+<summary>Trade timeline · Discord receipts</summary>
+<div class="flex" style="margin:12px 0">
+<input id="timelineSymbol" type="search" placeholder="Search pair" maxlength="54" aria-label="Timeline pair">
+<select id="timelinePhase" aria-label="Trade status"><option value="">All states</option><option>Ready</option><option>Open</option><option>TP</option><option>SL</option><option>Expired</option><option>Ambiguous</option><option>Gap</option></select>
+<button id="timelinePrev">Newer</button><button id="timelineNext">Older</button>
+</div>
+<small id="timelineInfo" role="status"></small>
+<div id="timelineRows" style="max-height:420px;overflow:auto"></div>
+</details>
 <details class="performance">
 <summary>Scanner health · <span id="scanState">Starting…</span></summary>
 <p id="scanStats"></p>

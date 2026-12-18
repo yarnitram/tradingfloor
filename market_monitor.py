@@ -12,8 +12,12 @@ import threading
 import time
 
 import paper_journal as journal
+import lifecycle
+import hashlib
+import urllib.parse
+from contextlib import closing
 from scan_health import history
-from market_alerts import Alerts
+from market_alerts import Alerts, initialize as init_delivery
 from engine import Bar, reference_scores, scan, TF
 from market_history import update, load
 from universe import refresh
@@ -120,6 +124,16 @@ class View(BaseHTTPRequestHandler):
         elif self.path=='/market.json':
             body=json.dumps(snapshot(int(time.time())),allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
+        elif self.path.split('?')[0]=='/timeline.json':
+            try:
+                query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=3)
+                with closing(sqlite3.connect((STATE/'signals.db').resolve().as_uri()+'?mode=ro',uri=True)) as reader:
+                    page=lifecycle.timeline(reader,self.server.cohort,self.server.scope,
+                        query.get('symbol',[''])[0],query.get('phase',[''])[0],int(query.get('offset',['0'])[0]))
+            except ValueError:
+                return self.send_error(400)
+            body=json.dumps(page,allow_nan=False).encode()
+            mime='application/json'
         elif self.path=='/watch.js':
             body=(ROOT/'watch.js').read_bytes()
             mime='text/javascript'
@@ -177,18 +191,22 @@ def serve():
     logging.getLogger("tfmarket.charts").setLevel(logging.INFO)
     CACHE.mkdir(parents=True,exist_ok=True)
     listing=STATE/'universe.json'
-    db=sqlite3.connect(STATE/'signals.db')
+    db=sqlite3.connect(STATE/'signals.db',timeout=25)
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
     cohort=journal.initialize(db,CONFIG,int(time.time()))
-    delivery='Waiting' if os.getenv('TFMARKET_DISCORD_WEBHOOK') else 'Off'
+    destination=os.getenv('TFMARKET_DISCORD_WEBHOOK','')
+    delivery='Waiting' if destination else 'Off'
+    scope=cohort[0]+'/'+hashlib.sha256(destination.encode()).hexdigest()
+    init_delivery(db,scope)
     with LOCK:
         HEALTH.update(timing=history(db),journal=journal.report(db,cohort,int(time.time())),discord=delivery)
         BOOK.update((s,json.loads(body)) for s,body in db.execute('SELECT * FROM latest'))
-    alerts=Alerts(delivery_status) if delivery!='Off' else None
+    alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope) if delivery!='Off' else None
     if alerts:
         threading.Thread(target=alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
+    server.cohort,server.scope=cohort[0],scope
     threading.Thread(target=server.serve_forever,daemon=True).start()
     threading.Thread(target=TICKERS.run,daemon=True).start()
     inventory=json.loads(listing.read_text()) if listing.exists() else {}
@@ -236,12 +254,15 @@ def serve():
                 for sig in row.get('active',[]):
                     db.execute('INSERT OR IGNORE INTO transitions VALUES (?,?,?,?,?)',
                                (sym,sig['id'],sig['status'],row['asof'],json.dumps(sig)))
-                if events or i%25==0:
+                if events or i%5==0:
+                    if alerts and events:
+                        alerts.dropped+=alerts.enqueue(db,events)
                     db.commit()
                     if alerts and events:
-                        alerts.submit(events)
+                        queued=alerts.depth(db)
                         with LOCK:
-                            HEALTH['discord_queue']=alerts.depth()
+                            HEALTH['discord_queue']=queued
+                        alerts.wake.set()
                     events.clear()
         db.commit()
         stats=journal.report(db,cohort,int(time.time()))
