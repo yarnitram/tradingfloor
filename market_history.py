@@ -6,8 +6,10 @@ import logging
 import zlib
 import urllib.error
 import ssl
+import http.client
+import urllib.request
 from pathlib import Path
-from feeds import get, validate, MEXC, MEXC_HOSTS
+from feeds import validate, MEXC, MEXC_HOSTS
 from engine import TF, Bar
 
 
@@ -27,6 +29,31 @@ class Pacer:
 
 
 pacer = Pacer()
+_tls = ssl.create_default_context()
+_connections = threading.local()
+
+
+def get(url):
+    # One verified connection per worker and host. Discard broken sockets.
+    req = urllib.request.Request(url)
+    if req.type != 'https' or req.host not in MEXC_HOSTS:
+        raise ValueError('Unexpected candle host')
+    pool = getattr(_connections,'pool',None)
+    if pool is None:
+        pool = _connections.pool = {}
+    conn = pool.get(req.host)
+    if conn is None:
+        conn = pool[req.host] = http.client.HTTPSConnection(req.host, timeout=12, context=_tls)
+    try:
+        conn.request('GET',req.selector,headers={'User-Agent':'TradingFloor/1.0'})
+        with conn.getresponse() as response:
+            if response.status != 200:
+                raise urllib.error.HTTPError(url,response.status,response.reason,response.headers,None)
+            return json.loads(response.read())
+    except Exception:
+        pool.pop(req.host,None)
+        conn.close()
+        raise
 
 
 def fetch(symbol, frame, start, now):
@@ -47,7 +74,7 @@ def fetch(symbol, frame, start, now):
             if bars[-1].t<=now-2*TF[frame]:
                 raise ValueError('Stale candle')
             return bars
-        except (ValueError,OSError,KeyError,TypeError) as exc:
+        except (ValueError,OSError,KeyError,TypeError,http.client.HTTPException) as exc:
             if isinstance(exc,urllib.error.HTTPError):
                 if exc.code==429:
                     pacer.throttle()

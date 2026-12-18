@@ -12,6 +12,7 @@ import threading
 import time
 
 import paper_journal as journal
+from market_alerts import Alerts
 from engine import Bar, reference_scores, scan, TF
 from market_history import update, load
 from universe import refresh
@@ -153,6 +154,21 @@ def examine(sym):
         return dict(error=type(exc).__name__+': '+str(exc)[:80],asof=int(time.time())), [], []
 
 
+def delivery_status(status,queued,dropped):
+    with LOCK:
+        HEALTH.update(discord=status, discord_at=int(time.time()),
+                      discord_queue=queued, discord_dropped=dropped)
+
+
+def scan_order(pairs, book, now):
+    def priority(symbol):
+        row=book[symbol]
+        age=row.get('asof',0)
+        urgent=any(t['status'] in ('Ready','Open') for t in row.get('active',[]))
+        return (0 if now-age>600 else 1 if urgent else 2,age,symbol)
+    return sorted(pairs,key=priority)
+
+
 def serve():
     CACHE.mkdir(parents=True,exist_ok=True)
     listing=STATE/'universe.json'
@@ -164,6 +180,9 @@ def serve():
     with LOCK:
         HEALTH.update(journal=journal.report(db,cohort,int(time.time())),discord=delivery)
         BOOK.update((s,json.loads(body)) for s,body in db.execute('SELECT * FROM latest'))
+    alerts=Alerts(delivery_status) if delivery!='Off' else None
+    if alerts:
+        threading.Thread(target=alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     threading.Thread(target=TICKERS.run,daemon=True).start()
@@ -193,14 +212,14 @@ def serve():
                 BOOK.setdefault(sym,{})
             HEALTH.update(inventory=inventory['asof'],started=started,done=0,
                           added=len(inventory['added']),removed=len(inventory['removed']))
-        # Prioritize older snapshots. Do not overlap cycles.
-        order=sorted(pairs,key=lambda s:(BOOK[s].get('asof',0),s))
+        order=scan_order(pairs,BOOK,started)
+        cpu_start=time.process_time()
         failures=0
         events=[]
         with ThreadPoolExecutor(max_workers=6) as pool:
             futures={pool.submit(examine,s):s for s in order}
             for i,f in enumerate(as_completed(futures),1):
-                sym=futures[f]
+                sym=futures.pop(f)
                 row,candidates,bars=f.result()
                 if bars:
                     events.extend(journal.record(db,cohort,sym,candidates,bars,row['asof']))
@@ -212,14 +231,16 @@ def serve():
                 for sig in row.get('active',[]):
                     db.execute('INSERT OR IGNORE INTO transitions VALUES (?,?,?,?,?)',
                                (sym,sig['id'],sig['status'],row['asof'],json.dumps(sig)))
-                if i%25==0:
+                if events or i%25==0:
                     db.commit()
+                    if alerts and events:
+                        alerts.submit(events)
+                    events.clear()
         db.commit()
-        delivery=journal.digest(events,int(time.time()),delivery)
         stats=journal.report(db,cohort,int(time.time()))
         finished=int(time.time())
         with LOCK:
-            HEALTH.update(journal=stats,discord=delivery,completed=finished,seconds=finished-started,failures=failures)
+            HEALTH.update(journal=stats,cpu_seconds=round(time.process_time()-cpu_start,2),completed=finished,seconds=finished-started,failures=failures)
         print('Cycle',len(pairs),'pairs',failures,'unavailable',finished-started,'seconds',TICKERS.snapshot()[1],flush=True)
         time.sleep(max(2,(started//300+1)*300+5-finished))
 

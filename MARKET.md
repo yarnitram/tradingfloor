@@ -16,10 +16,16 @@ Alerts start off. Enabling them watches the full market for new setup states whi
 
 Expand Paper journal under the contract totals. Each strategy configuration starts a separate MEXC 4H cohort in signals.db. Only signals with Ready time at or after cohort creation qualify. The first observed levels are frozen. One record per symbol and setup survives restarts and replay rollover. Results use closed five-minute bars, so chart states can lead the journal. Missing bars produce Gap. Open or pending records over 15 minutes behind are flagged stale, including delistings. Same-bar entry and target, or stop and target, are ambiguous. Win rate counts only TP and SL. Gross R excludes fees, slippage and funding. No orders are placed.
 
-Discord is optional and independent of the original scanner. With permission, configure TFMARKET_DISCORD_WEBHOOK in a root-only /etc/tfmarket-discord.env on the VPS and restart tfmarket. Never commit the URL. One best-effort digest per cycle summarizes the latest state per changed setup from the last ten minutes, showing up to ten details. Delivery failures appear on the dashboard and are not retried. Remove the variable and restart to disable.
+Discord is optional and independent of the original scanner. With permission, configure TFMARKET_DISCORD_WEBHOOK in a root-only /etc/tfmarket-discord.env on the VPS and restart tfmarket. Never commit the URL. Best-effort digests summarize fresh changes within ten minutes. See Phase 9 for delivery timing and retry behavior. Remove the variable and restart to disable.
 
 ## Phase 8 performance
 
 Expand Performance by group. Switch between pair, direction, CRT reference range divided by prior 4H Wilder ATR(14), and fixed Ready-time UTC windows. Asia runs 00–08, Europe 08–16 and Americas 16–24. These are descriptive buckets independent of daylight saving. New journal records freeze ATR. Older records without a stored ratio remain Unknown. The pair search applies only to this table.
 
 All calculations cover the current strategy cohort since journal activation, including records outside the recent 50. Setups include all states. Closed counts only TP and SL. Gross R sums their risk multiples and average R divides by closed count. A dash means no resolved sample. An asterisk flags 1–29 outcomes as a small sample, not a confidence test. None of these groupings affect scanning or orders.
+
+## Phase 9 scan and alert timing
+
+The 5m scan keeps the prior request pace and validation. Each worker reuses verified HTTPS connections during a cycle. Overdue snapshots older than ten minutes come first, then Ready/Open markets, then other pairs by age. CPU seconds and elapsed seconds are available in market.json health.
+
+When Discord is configured, committed journal changes wake a separate worker. It coalesces pending states per setup for three seconds and sends up to eight at a time. A 429 pauses delivery for a minute before retry. Other failures do not retry because receipt can be uncertain. In-memory queue capacity is 2048 setups. Oldest overflow, expired changes and failed batches count as skipped. Pending alerts do not survive restart. The journal remains durable. Signals still depend on candle reconciliation, not instantaneous price ticks.

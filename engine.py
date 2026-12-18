@@ -1,5 +1,6 @@
 """All timestamps are UTC seconds. Bars labelled by OPEN time."""
 from typing import NamedTuple
+from bisect import bisect_left
 
 class Bar(NamedTuple):
     t:int
@@ -15,15 +16,24 @@ def structure(bars,sec,n=5):
     # Only make a pivot visible after all right-hand bars have closed.
     highs, lows, events, history = [],[],[],[]
     used=set()
+    prices_h=[b.h for b in bars]
+    prices_l=[b.l for b in bars]
+    trend=0
     direction=0
     protected=None
     for i,b in enumerate(bars):
         if i>=2*n:
-            w=bars[i-2*n:i+1]
-            p=w[n]
-            others=w[:n]+w[n+1:]
-            if p.h>max(x.h for x in others): highs.append((p.t,p.h))
-            if p.l<min(x.l for x in others): lows.append((p.t,p.l))
+            j=i-n
+            p=bars[j]
+            # Strict pivots. Reject most non-pivots before slicing either window.
+            high=p.h>prices_h[j-1] and p.h>prices_h[j+1] and p.h>max(prices_h[j-n:j]) and p.h>max(prices_h[j+1:i+1])
+            low=p.l<prices_l[j-1] and p.l<prices_l[j+1] and p.l<min(prices_l[j-n:j]) and p.l<min(prices_l[j+1:i+1])
+            if high: highs.append((p.t,p.h))
+            if low: lows.append((p.t,p.l))
+            if (high or low) and len(highs)>=2 and len(lows)>=2:
+                dh=highs[-1][1]-highs[-2][1]
+                dl=lows[-1][1]-lows[-2][1]
+                trend=1 if dh>0 and dl>0 else -1 if dh<0 and dl<0 else 0
         if not highs or not lows: continue
         end=b.t+sec
         for side,levels,origins in [(1,highs,lows),(-1,lows,highs)]:
@@ -38,10 +48,6 @@ def structure(bars,sec,n=5):
                                    kind='MSS' if abs(b.c-b.o)>.6*(b.h-b.l) else 'CHoCH'))
             direction,protected=side,origin
             break
-        trend=0
-        if min(len(highs),len(lows))>=2:
-            for d in [1,-1]:
-                if all(d*(v[-1][1]-v[-2][1])>0 for v in (highs,lows)): trend=d
         intact=protected and direction*(b.c-protected[1])>0
         bias=direction if trend==direction and intact else 0
         history.append((end,{1:'Bullish',-1:'Bearish',0:'Neutral'}[bias]))
@@ -104,14 +110,18 @@ def scan(data,frame,cfg,now):
     minimum=atr_limit(cfg)
     scores=reference_scores(big) if minimum else {}
     bars=[x for x in data[small] if x.t+sec<=now]
-    changes,_=structure(bars,sec)
-    histories={k:structure([x for x in v if x.t+TF[k]<=now],TF[k])[1] for k,v in data.items()}
+    changes,small_history=structure(bars,sec)
+    histories={k:small_history if k==small else structure(
+        [x for x in v if x.t+TF[k]<=now],TF[k])[1] for k,v in data.items()}
+    stamps=[x.t for x in data[small]]
     results=[]
     for ref,b in zip(big,big[1:]):
         if b.t>now: continue
         if minimum and scores.get(b.t,0)<minimum: continue
         end=b.t+TF[frame]
-        segment=[x for x in data[small] if b.t<=x.t<min(end,now)]
+        # Closed history is sorted. No sweep is possible without the first small bar.
+        if not stamps or b.t<stamps[0]: continue
+        segment=data[small][bisect_left(stamps,b.t):bisect_left(stamps,min(end,now))]
         if not segment or segment[0].t!=b.t: continue
         sides=[d for d in (1,-1) if (b.l<ref.l if d==1 else b.h>ref.h)]
         for d in sides:

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import urllib.request
+import urllib.error
 
 from engine import hit
 
@@ -139,5 +140,8 @@ def digest(events, now, last):
         req = urllib.request.Request(url,payload,{'Content-Type':'application/json','User-Agent':'TradingFloor/1.0'})
         with urllib.request.build_opener(Direct()).open(req,timeout=5) as res:
             return 'Sent' if 200 <= res.status < 300 else 'Failed'
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        return 'Rate limited' if exc.code == 429 else 'Failed'
     except Exception:
         return 'Failed'

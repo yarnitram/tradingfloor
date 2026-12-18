@@ -261,13 +261,14 @@ function performanceTable(){
 $('dimension').onchange=performanceTable
 $('pairFilter').oninput=performanceTable
 let lastJournal=''
-function showJournal({journal:j,discord,completed}){
- if(!j||lastJournal===completed)return
- lastJournal=completed
+function showJournal({journal:j,discord,completed,discord_at,discord_queue,discord_dropped}){
+ const token=[completed,discord_at,discord,discord_queue,discord_dropped].join('|')
+ if(!j||lastJournal===token)return
+ lastJournal=token
  performanceTable()
  const c=j.counts,w=c.TP||0,l=c.SL||0
  $('paperTitle').textContent='Paper journal · '+(w+l)+' resolved · '+(j.rate==null?'Win rate pending':j.rate+'% wins')+' · '+j.gross+'R gross'
- $('paperStats').textContent=['Ready','Open','TP','SL','Expired','Ambiguous','Gap'].map(k=>k+' '+(c[k]||0)).join(' · ')+' · Stale '+j.stale+' · Discord '+discord
+ $('paperStats').textContent=['Ready','Open','TP','SL','Expired','Ambiguous','Gap'].map(k=>k+' '+(c[k]||0)).join(' · ')+' · Stale '+j.stale+' · Discord '+discord+(discord_at?' '+date(discord_at)+' UTC':'')+(discord_dropped?' · Skipped '+discord_dropped:'')
  $('paperNote').textContent='All pairs since '+date(j.start)+' UTC · TP ÷ (TP + SL) · Before costs · Latest 50 updates'
  const list=$('paperRows')
  list.replaceChildren()
