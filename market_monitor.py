@@ -13,6 +13,7 @@ import time
 
 import paper_journal as journal
 import lifecycle
+import strategy_lab
 import hashlib
 import urllib.parse
 from contextlib import closing
@@ -123,6 +124,16 @@ class View(BaseHTTPRequestHandler):
             mime='text/html'
         elif self.path=='/market.json':
             body=json.dumps(snapshot(int(time.time())),allow_nan=False,separators=(',',':')).encode()
+            mime='application/json'
+        elif self.path.split('?')[0]=='/lab.json':
+            try:
+                query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,
+                                            keep_blank_values=True,max_num_fields=3)
+                with closing(sqlite3.connect((STATE/'signals.db').resolve().as_uri()+'?mode=ro',uri=True)) as reader:
+                    page=strategy_lab.compare(reader,self.server.cohort,query)
+            except ValueError:
+                return self.send_error(400)
+            body=json.dumps(page,allow_nan=False).encode()
             mime='application/json'
         elif self.path.split('?')[0]=='/timeline.json':
             try:

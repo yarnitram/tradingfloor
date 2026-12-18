@@ -240,6 +240,49 @@ function transitions(rows){
  while($('log').children.length>30)$('log').lastChild.remove()
  if('Notification' in window&&Notification.permission==='granted')try{new Notification('Trading Floor · Paper',{body:message,tag:'crt-watch'})}catch{}
 }
+let labRequest=0
+async function compareLab(){
+ const id=++labRequest
+ const info=$('labInfo'),summary=$('labCompare'),presets=$('labRows')
+ const query=new URLSearchParams({atr:$('labAtr').value,bias:$('labBias').value,zone:$('labZone').value})
+ const numeric=x=>x==null?'—':Number(x.toFixed(5)).toString()
+ const sample=s=>s.closed+(s.closed&&s.closed<30?'*':'')
+ const rate=s=>s.rate==null?'—':s.rate+'%'
+ const add=(table,values)=>{
+  const row=cell(table,'tr','')
+  for(const v of values)cell(row,'td',v)
+ }
+ info.textContent='Reading forward trades…'
+ summary.replaceChildren()
+ presets.replaceChildren()
+ $('labCoverage').textContent=''
+ try{
+  const response=await fetch('/lab.json?'+query,{cache:'no-store',signal:AbortSignal.timeout(15000)})
+  if(!response.ok)throw Error()
+  const {all,rules}=await response.json()
+  if(id!==labRequest)return
+  const [custom,...singles]=rules
+  for(const [label,m] of [['All CRT',all],['Eligible baseline',custom.baseline],['Custom',custom.selected]]){
+   add(summary,[label,m.setups,sample(m),rate(m),numeric(m.net),numeric(m.average),numeric(m.drawdown)])
+  }
+  info.textContent='Journal snapshot · '+new Date().toISOString().slice(11,19)+' UTC · '+(custom.selected.closed<30?'Small sample. Wait for more closed fills before drawing conclusions.':'Compare sample sizes alongside returns.')
+  $('labCoverage').textContent=custom.selected.setups+' of '+custom.baseline.setups+' eligible setups matched · '+custom.missing+' missing required data.'
+  for(const {label,baseline:b,selected:s,missing} of singles){
+   const delta=s.average==null||b.average==null?null:s.average-b.average
+   add(presets,[label,s.setups+' / '+b.setups,missing,sample(s),rate(s),numeric(s.net),numeric(b.net),numeric(delta)])
+  }
+ }catch{
+  if(id===labRequest)info.textContent='Comparison unavailable. Check the filters and connection, then press Compare.'
+ }
+}
+$('labPanel').ontoggle=()=>{if($('labPanel').open)compareLab()}
+$('labForm').onsubmit=e=>{e.preventDefault();compareLab()}
+$('labForm').oninput=()=>{
+ ++labRequest
+ $('labInfo').textContent='Filters changed. Press Compare to update the results.'
+ $('labCompare').replaceChildren()
+ $('labCoverage').textContent=''
+}
 function showProfit(){
  const p=data?.health?.journal?.profit
  if(!p)return

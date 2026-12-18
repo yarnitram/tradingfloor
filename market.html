@@ -25,6 +25,27 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <div id="warn" role="status"></div>
 <div class="flex" style="margin-top:14px"><h1>Market watch</h1><small>MEXC · USDT perpetuals · UTC</small></div>
 <div id="totals"></div>
+<details class="performance" id="labPanel">
+<summary>Strategy comparison lab · <span class="muted">Paper journal only</span></summary>
+<p>Compare the existing CRT rules with a custom filter. These controls leave scans and alerts unchanged.</p>
+<form id="labForm" class="flex">
+<label>Min. range / ATR <input id="labAtr" type="number" min="0" max="10" step="any" value="1.5" required style="width:82px"></label>
+<label>Bias <select id="labBias"><option value="any">Any</option><option value="4h">4H aligned</option><option value="15m">15m aligned</option><option value="both">Both aligned</option></select></label>
+<label>15m zones <select id="labZone"><option value="any">Any</option><option>FVG</option><option>iFVG</option><option value="either">FVG or iFVG</option></select></label>
+<button type="submit">Compare</button>
+</form>
+<p id="labInfo" role="status"></p>
+<div style="overflow:auto"><table>
+<thead><tr><th>Rule</th><th>Setups</th><th>Closed</th><th>TP %</th><th>Net R</th><th>Avg net R</th><th>Max DD (R)</th></tr></thead>
+<tbody id="labCompare"></tbody></table></div>
+<p id="labCoverage"></p>
+<small>Custom rules must all match. A zero ATR minimum disables that filter. Aligned means bullish for longs and bearish for shorts. Missing tags are excluded from both sides of each comparison.</small>
+<h3>Single filters</h3>
+<div style="overflow:auto"><table>
+<thead><tr><th>Filter</th><th>Kept / eligible</th><th>Missing</th><th>Closed</th><th>TP %</th><th>Net R</th><th>Baseline net R</th><th>Δ avg net R</th></tr></thead>
+<tbody id="labRows"></tbody></table></div>
+<small>Setups include pending trades. Results count distinct TP and SL fills after filtering. Net R uses the After costs estimates. Drawdown uses closed trades. * Fewer than 30 closed fills. A dash means no resolved sample. These comparisons use the same journal and do not establish future performance.</small>
+</details>
 <details class="performance" id="profitPanel">
 <summary>After costs · <span id="profitTitle">Loading…</span></summary>
 <div class="flex" style="margin:14px 0;flex-wrap:wrap">

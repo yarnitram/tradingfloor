@@ -38,6 +38,11 @@ def summarize(rows):
                 curve=curve,**values)
 
 
+def fill_key(t):
+    lv=t['levels']
+    return (t['symbol'],t['side'],t['fill'],lv['entry'],lv['sl'],lv['tp'])
+
+
 def performance(rows, assumptions=ASSUMPTIONS):
     all_rows=[]
     unique={}
@@ -45,8 +50,7 @@ def performance(rows, assumptions=ASSUMPTIONS):
         costs=net_trade(t,assumptions)
         if costs is None:
             continue
-        lv=t['levels']
-        key=(t['symbol'],t['side'],t['fill'],lv['entry'],lv['sl'],lv['tp'])
+        key=fill_key(t)
         pair=(t,costs)
         all_rows.append(pair)
         unique.setdefault(key,pair)
