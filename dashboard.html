@@ -4,7 +4,7 @@
 </style><main>
 <header><svg width="34" height="34" viewBox="0 0 34 34" fill="#52dfb7"><path d="M1 11h7v21H1zM13 2h7v23h-7zM25 7h7v12h-7z"/></svg><b>Trading Floor</b><small>Futures research</small><div class="right tag" id=mode></div><button onclick="location.reload()">Refresh</button></header>
 <h1>CRT signal journal</h1><div id=info class=sub></div><p id=error></p>
-<nav><select id=market aria-label=Market></select><select id=profile aria-label=Timeframe></select><select id=status aria-label=Status></select><label>4H range <select id="atr" aria-label="Minimum reference ATR"><option value="0">ATR off</option><option value="1">1.0x ATR</option><option value="1.25">1.25x ATR</option><option value="1.5">1.5x ATR</option><option value="2">2.0x ATR</option></select></label><button id=exporter class=right>Export selection ↓</button></nav>
+<nav><select id=market aria-label=Market></select><select id=profile aria-label=Timeframe></select><select id=status aria-label=Status></select><label>4H body <select id="atr" aria-label="Minimum reference ATR"><option value="0">ATR off</option><option value="1">1.0x ATR</option><option value="1.25">1.25x ATR</option><option value="1.5">1.5x ATR</option><option value="2">2.0x ATR</option></select></label><button id=exporter class=right>Export selection ↓</button></nav>
 <p class=sub id=atrNote></p><div id=stats></div><p class=sub id=scenario></p><div class=layout><section><h2>Setups</h2><div class=list id=list></div></section><section id=detail></section></div>
 <footer class=sub>All times in Manila · Gross R excludes fees, funding and slippage. Ambiguous outcomes are excluded from win rate. A snapshot only updates after another scan and a refresh.<details><summary>Scanner configuration</summary><pre id=config></pre></details></footer></main>
 <script>
@@ -30,7 +30,7 @@ function detail(r,button){
  }
  if(r.frame==='4h'){
   const p=document.createElement('p')
-  p.textContent='Reference range / prior ATR(14): '+(r.referenceATR==null?'insufficient history':r.referenceATR.toFixed(3)+'x')
+  p.textContent='Reference body / prior ATR(14): '+(r.referenceATR==null?'insufficient history':r.referenceATR.toFixed(3)+'x')
   $('detail').querySelector('details').before(p)
  }
  $('raw').textContent=JSON.stringify({...r,png:undefined},null,2)
@@ -39,7 +39,7 @@ try{$('atr').value=localStorage.getItem('crt4hMin')||'0'}catch{}
 $('atr').onchange=()=>{try{localStorage.setItem('crt4hMin',$('atr').value)}catch{} render()}
 function render(){
  const minimum=Number($('atr').value)
- $('atrNote').textContent=minimum?'Paper preview: first 4H candle high minus low must be at least '+minimum+' times its prior ATR(14). Missing history and other timeframes excluded.':'ATR off. Showing all eligible ranges. This preview filters the displayed records and export only.'
+ $('atrNote').textContent=minimum?'Paper preview: first 4H candle absolute close minus open must be at least '+minimum+' times its prior ATR(14). Missing history and other timeframes excluded.':'ATR off. Showing all eligible ranges. This preview filters the displayed records and export only.'
  const a=rows.filter(r=>(!minimum||(r.frame==="4h" && r.referenceATR>=minimum)) && Object.entries(filters).every(([id,f])=>!$(id).value||$(id).value===f(r)))
  const trades=[...new Map(a.filter(r=>r.execution).map(r=>[r.execution,r])).values()]
  const closed=trades.filter(r=>r.netR!=null),wins=closed.filter(r=>r.netR>0).length

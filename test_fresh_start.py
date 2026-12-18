@@ -1,0 +1,38 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import fresh_start
+from engine import Bar
+from feeds import demo
+from market_monitor import analyze
+
+
+class Reset(unittest.TestCase):
+    def test_persistent(self):
+        with tempfile.TemporaryDirectory() as root:
+            p=Path(root)
+            self.assertEqual(fresh_start.cutoff(p),0)
+            (p/'new_since').write_text('1250')
+            self.assertEqual(fresh_start.cutoff(p),1250)
+            self.assertEqual(fresh_start.cutoff(p),1250)
+            (p/'new_since').write_text('bad')
+            with self.assertRaises(ValueError):
+                fresh_start.cutoff(p)
+
+    def test_cutoff(self):
+        self.assertFalse(fresh_start.eligible(dict(close=99,updated=110),100))
+        self.assertFalse(fresh_start.eligible(dict(close=110,updated=90),100))
+        self.assertTrue(fresh_start.eligible(dict(close=100,updated=100),100))
+
+    def test_replay_does_not_revive_previous_setups(self):
+        data,now=demo()
+        first=data['4h'][0].t
+        data['4h']=[Bar(first-i*14400,105,106,104,105) for i in range(25,0,-1)]+data['4h']
+        before,trades,_=analyze(data,now,True)
+        self.assertTrue(trades)
+        after,trades,_=analyze(data,now,True,now)
+        self.assertFalse(trades)
+        self.assertFalse(after['active'])
+        self.assertFalse(after['_milestones'])
+        self.assertEqual(after['atr'],before['atr'])

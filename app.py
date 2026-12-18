@@ -2,6 +2,7 @@
 import base64,csv,hashlib,json,os,re,sqlite3,time,sys,urllib.request
 from pathlib import Path
 from costs import enrich
+import fresh_start
 from engine import reference_scores,atr_limit,TF, PROFILES, scan, Bar
 from feeds import FEEDS,validate,demo
 from chart import chart,stamp
@@ -51,7 +52,7 @@ def save_report(folder,db,errors,mode,now,settings):
         key='/'.join([row['exchange'],row['symbol'],'4h'])
         if key not in scores:
             candles=db.execute('SELECT t,o,h,l,c FROM prices WHERE k=? ORDER BY t',(key,))
-            scores[key]=reference_scores(Bar(*x) for x in candles)
+            scores[key]=reference_scores((Bar(*x) for x in candles),body=True)
         row['referenceATR']=scores[key].get(row['start'])
     settings=dict(settings,paper_costs=assumptions)
     with (folder/'journal.csv').open('w',newline='',encoding='utf-8') as out:
@@ -79,6 +80,7 @@ def run(live=False,watch=False):
     CREATE TABLE IF NOT EXISTS delivered(id TEXT PRIMARY KEY);
     ''')
     started=int(time.time())
+    since=fresh_start.cutoff(folder) if live else 0
     url=os.getenv('DISCORD_WEBHOOK','') if live and watch else ''
     while True:
         cfg=config()
@@ -103,6 +105,7 @@ def run(live=False,watch=False):
                         for p in s['profiles']:
                             if not live and p!='4h': continue
                             for r in ENGINES[s['engine']](data,p,s,now):
+                                if not fresh_start.eligible(r,since): continue
                                 r.update(exchange=ex,symbol=sym,name=s['name'],settings=s,id=f"{ex}-{sym}-{version}-"+r['id'])
                                 k=r['key']=hashlib.sha256(r['id'].encode()).hexdigest()[:24]
                                 prior=db.execute('SELECT body FROM journal WHERE id=?',(k,)).fetchone()

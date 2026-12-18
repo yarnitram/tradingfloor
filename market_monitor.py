@@ -17,6 +17,7 @@ import strategy_lab
 import historical_lab
 import discord_routes as routing
 import body_atr
+import fresh_start
 import urllib.parse
 from contextlib import closing
 from scan_health import history
@@ -41,7 +42,7 @@ def aggregate(bars, stamp):
     return Bar(stamp,bars[0].o,max(x.h for x in bars),min(x.l for x in bars),bars[-1].c)
 
 
-def analyze(data, now, collect=False):
+def analyze(data, now, collect=False, since=0):
     # The in-progress higher bars may predate the 5m poll. Rebuild them from 5m.
     current = now//14400*14400
     five = data['5m']
@@ -63,7 +64,7 @@ def analyze(data, now, collect=False):
     ratio = ratios.get(current)
     if ratio is None:
         raise ValueError('ATR warm-up')
-    signals = scan(dict(big,**{'5m':five}),'4h',CONFIG,now)
+    signals = [s for s in scan(dict(big,**{'5m':five}),'4h',CONFIG,now) if fresh_start.eligible(s,since)]
     tail = [b for b in five if b.t>=current]
     active = []
     for row in signals:
@@ -126,7 +127,16 @@ def chart_data(path):
 class View(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=='/':
-            body=(ROOT/'market.html').read_bytes()
+            html=(ROOT/'market.html').read_text(encoding='utf8')
+            folder=STATE/'research-body'
+            for name in (*historical_lab.WINDOWS,'recent'):
+                available=(folder/(name+'.json')).is_file() if name=='recent' else all(
+                    (folder/(part+'.json')).is_file() for part in historical_lab.WINDOWS)
+                if not available:
+                    html=re.sub(f'<option value="{name}">[^<]+</option>','',html)
+            if not folder.exists():
+                html=html.replace('Forward + historical','Forward journal')
+            body=html.encode()
             mime='text/html'
         elif self.path=='/market.json':
             body=json.dumps(snapshot(int(time.time())),allow_nan=False,separators=(',',':')).encode()
@@ -198,10 +208,10 @@ class View(BaseHTTPRequestHandler):
         pass
 
 
-def examine(sym):
+def examine(sym,since=0):
     try:
         data=update(CACHE,sym)
-        return analyze(data,int(time.time()),True)
+        return analyze(data,int(time.time()),True,since)
     except Exception as exc:
         return dict(error=type(exc).__name__+': '+str(exc)[:80],asof=int(time.time())), [], []
 
@@ -228,6 +238,7 @@ def serve():
     logging.getLogger("tfmarket.charts").setLevel(logging.INFO)
     CACHE.mkdir(parents=True,exist_ok=True)
     listing=STATE/'universe.json'
+    since=fresh_start.cutoff(STATE)
     db=sqlite3.connect(STATE/'signals.db',timeout=25)
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
@@ -239,7 +250,7 @@ def serve():
     for bucket in set(routes.values())|{scope}:
         init_delivery(db,bucket)
     with LOCK:
-        HEALTH.update(timing=history(db),journal=journal.report(db,cohort,int(time.time())),discord=delivery)
+        HEALTH.update(since=since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),discord=delivery)
         BOOK.update((s,body_atr.restore(body)) for s,body in db.execute('SELECT * FROM latest'))
     alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope,routes=routes) if delivery!='Off' else None
     if alerts:
@@ -279,7 +290,7 @@ def serve():
         failures=0
         events=[]
         with ThreadPoolExecutor(max_workers=6) as pool:
-            futures={pool.submit(examine,s):s for s in order}
+            futures={pool.submit(examine,s,since):s for s in order}
             for i,f in enumerate(as_completed(futures),1):
                 sym=futures.pop(f)
                 row,candidates,bars=f.result()

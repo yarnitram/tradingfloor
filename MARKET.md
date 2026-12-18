@@ -89,3 +89,7 @@ Confirmed cards show only the closed 4H range and actual sweep. Once levels exis
 This supersedes the earlier range-based filter. Use abs(C1 close minus open) divided by Wilder ATR(14) from completed 4H candles before C1. C1 wicks do not count toward the numerator. Prior true ranges remain standard. The ≥2× Discord comparison uses the raw value. Sweep detection, high and low labels, the 0.382 entry and result routing remain unchanged.
 
 Historical snapshots for this convention live in research-body. Legacy range snapshots remain in research. At startup the current forward cohort is converted once, preserving range_atr and all trade fields. An unmatched candle yields an unknown body score. The independent original BTC/ETH scanner is unchanged.
+
+## Clean-start boundary
+
+Both services honor a new_since file in their own active journal folder containing UTC epoch seconds. This survives restarts. Loaded candles provide indicator context but setups confirmed before the cutoff cannot reappear in the paper journal, active alerts or scanner. A current candle can still produce a new confirmation after the boundary. Historical sample options stay hidden when their snapshots are absent. Explicitly rebuilding research is separate from rebuilding live market candles.
