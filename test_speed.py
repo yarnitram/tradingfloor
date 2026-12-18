@@ -52,6 +52,7 @@ class Speed(unittest.TestCase):
     def test_alert_batches(self, digest):
         publish=MagicMock()
         q=Alerts(publish)
+        self.addCleanup(q.db.close)
         events=[dict(symbol='X',id=i,updated=1000,status='Ready') for i in range(12)]
         q.submit(events+[dict(events[0],status='Open'),dict(events[0],id=20,updated=1)])
         digest.assert_not_called()
@@ -66,6 +67,7 @@ class Speed(unittest.TestCase):
     @patch('market_alerts.journal.digest',side_effect=['Rate limited','Sent'])
     def test_backpressure(self, digest):
         q=Alerts(MagicMock(),limit=1)
+        self.addCleanup(q.db.close)
         q.submit([dict(symbol='X',id=i,updated=100,status='Ready') for i in (1,2)])
         self.assertEqual(q.dropped,1)
         q.send(110)

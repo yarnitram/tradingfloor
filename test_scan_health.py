@@ -39,6 +39,7 @@ class Health(unittest.TestCase):
 
     def test_depth(self):
         alerts=Alerts(lambda *args:None)
+        self.addCleanup(alerts.db.close)
         self.assertEqual(alerts.depth(),0)
         alerts.submit([dict(symbol='A',id=1)]*2)
         self.assertEqual(alerts.depth(),1)
