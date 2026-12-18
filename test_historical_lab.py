@@ -64,3 +64,33 @@ class Historical(unittest.TestCase):
                 r=lab.recent(p,self.end)
             self.assertEqual((r['used'],r['total']),(1,2))
             self.assertEqual(r['skipped'],{'A_USDT':'gap'})
+
+    def test_dashboard_routes(self):
+        import threading
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        import market_monitor as monitor
+        snapshot=dict(config=lab.CONFIG,rows=[],start=self.start,end=self.end,used=1,total=1)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(monitor,'STATE',Path(tmp)):
+            root=Path(tmp)/'research'
+            root.mkdir()
+            (root/'recent.json').write_text(json.dumps(snapshot))
+            with ThreadingHTTPServer(('127.0.0.1',0),monitor.View) as server:
+                worker=threading.Thread(target=server.serve_forever,daemon=True)
+                worker.start()
+                try:
+                    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                    def get(route):
+                        with opener.open('http://127.0.0.1:'+str(server.server_port)+route,timeout=5) as res:
+                            return res.read()
+                    self.assertIn('health',json.loads(get('/market.json')))
+                    self.assertIn(b'labSource',get('/'))
+                    self.assertIn(b'counted_custom_close',get('/replay.csv?window=recent'))
+                    self.assertEqual(json.loads(get('/replay.json?window=recent'))['all']['closed'],0)
+                    with self.assertRaises(urllib.error.HTTPError) as exc:
+                        get('/replay.csv?window=../settings')
+                    exc.exception.close()
+                    self.assertEqual(exc.exception.code,400)
+                finally:
+                    server.shutdown()
+                    worker.join()

@@ -133,8 +133,8 @@ class View(BaseHTTPRequestHandler):
                 name,=query.pop('window',[])
                 folder=STATE/'research'
                 if self.path.startswith('/replay.csv?'):
-                    snapshot=historical_lab.read_snapshot(folder,name)
-                    body=historical_lab.export(snapshot,query).encode()
+                    sample=historical_lab.read_snapshot(folder,name)
+                    body=historical_lab.export(sample,query).encode()
                     mime='text/csv'
                 else:
                     page=historical_lab.split_report(folder,name,query)
