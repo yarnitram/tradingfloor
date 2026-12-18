@@ -74,6 +74,10 @@ def record(db, cohort, sym, candidates, bars, now):
         db.execute('UPDATE paper SET status=?, cursor=?, body=? WHERE k=? AND symbol=? AND setup=?',
                    (t['status'],t['cursor'],json.dumps(t),key,sym,t['id']))
         if t['status'] != previous:
+            if previous=='Ready' and 'fill' in t and t['status']!='Open':
+                opened=dict(t,status='Open',updated=t['fill'])
+                opened.pop('R',None)
+                events.append(opened)
             events.append(t)
     return events
 
@@ -128,8 +132,8 @@ class Direct(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def digest(events, now, last, receipts=None):
-    url = os.getenv('TFMARKET_DISCORD_WEBHOOK','')
+def digest(events, now, last, receipts=None, *, destination='TFMARKET_DISCORD_WEBHOOK'):
+    url = os.getenv(destination,'')
     if not url:
         return 'Off'
     if not re.fullmatch(r'https://discord\.com/api/webhooks/\d+/[\w.-]+',url):

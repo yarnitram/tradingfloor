@@ -71,6 +71,22 @@ def explanation(t):
 
 
 def line(t):
+    sweep=''
+    if '_sweep' in t:
+        sweep=' · Sweep '+('low ' if t['side']==1 else 'high ')+price(t['_sweep'])
+    if 'levels' not in t:
+        status=t['status']
+        symbol=t['symbol'].removesuffix('_USDT')
+        direction='LONG' if t['side']==1 else 'SHORT'
+        low,high=t['range']
+        stamp=datetime.fromtimestamp(t['updated'],PHT).strftime('%d %b %H:%M')
+        ratio=f" · {t['atr']:.4f}× ATR" if t.get('atr') is not None else ''
+        note=('Valid CRT close. Waiting for a 5m entry setup.' if status=='Confirmed'
+              else 'Entry window closed without a valid setup.')
+        link=t.get('_root') or ''
+        ref=f' [First alert]({link})' if LINK.fullmatch(link) else ''
+        return (f"**{direction} $"+symbol+f" · 4H CRT** · {status} · {stamp} PHT{ref}\n"
+                f"Range {price(low)} – {price(high)}{ratio}{sweep} · {note}")
     lv=t['levels']
     direction='LONG' if t['side']==1 else 'SHORT'
     phases=stages(t) if 'ready' in t else [(t['status'],t['updated'])]
@@ -86,7 +102,7 @@ def line(t):
         lines.extend(explanation(t)[:-1])
         low,high=t['range']
         atr=f" · {t['atr']:.2f}× ATR" if t.get('atr') is not None else ''
-        lines.append(f"📏 CRT {price(low)} – {price(high)}{atr}")
+        lines.append(f"📏 CRT {price(low)} – {price(high)}{atr}{sweep}")
     level=retrace(t)
     if level is not None:
         lines.append(f"🔎 0.618 reference {price(level)} · Active entry 0.382")
@@ -111,14 +127,22 @@ def timeline(db, cohort, scope, symbol='', phase='', offset=0):
         raise ValueError('Invalid filters')
     if phase not in ('','Ready','Open','TP','SL','Ambiguous','Gap','Expired'):
         raise ValueError('Invalid phase')
+    import discord_routes as routing
+    scopes=scope if isinstance(scope,dict) else {routing.DEFAULT:scope}
     rows=db.execute("""SELECT p.body,d.state,d.root,d.latest FROM paper p
         LEFT JOIN delivery d ON d.scope=? AND d.symbol=p.symbol AND d.setup=p.setup
         WHERE p.k=? AND instr(p.symbol,?)>0 AND (?='' OR p.status=?)
         ORDER BY json_extract(p.body,'$.updated') DESC,p.symbol,p.setup LIMIT 26 OFFSET ?""",
-        (scope,cohort,symbol.upper(),phase,phase,offset)).fetchall()
+        (scopes.get(routing.DEFAULT),cohort,symbol.upper(),phase,phase,offset)).fetchall()
     items=[]
     for body,state,root,latest in rows[:25]:
         t=json.loads(body)
+        bucket=routing.scope_for(t,scopes)
+        if bucket and bucket!=scopes.get(routing.DEFAULT):
+            receipt_row=db.execute('SELECT state,root,latest FROM delivery WHERE scope=? AND symbol=? AND setup=?',
+                                   (bucket,t['symbol'],t['id'])).fetchone()
+            if receipt_row:
+                state,root,latest=receipt_row
         items.append(dict(symbol=t['symbol'],side=t['side'],status=t['status'],levels=t['levels'],
                           stages=stages(t),result=t.get('R'),costs=net_trade(t),delivery=state or 'No receipt',
                           root=root if LINK.fullmatch(root or '') else None,

@@ -1,0 +1,90 @@
+import os
+import io
+import unittest
+from unittest.mock import patch
+from PIL import Image
+import discord_routes as route
+from engine import Bar
+from market_alerts import Alerts
+from market_charts import render
+from lifecycle import line
+import paper_journal as journal
+
+
+class Routing(unittest.TestCase):
+    def setUp(self):
+        self.env={k:'https://discord.com/api/webhooks/'+str(i)+'/dummy' for i,k in
+                  enumerate([route.DEFAULT,route.CRT,route.RESULTS],1)}
+        env=patch.dict(os.environ,self.env)
+        env.start()
+        self.addCleanup(env.stop)
+        self.routes=route.routes('v1')
+        self.q=Alerts(lambda *x:None,routes=self.routes)
+        self.addCleanup(self.q.db.close)
+        self.t=dict(symbol='DEMO_USDT',id='4h-14400-1',side=1,atr=2,ready=28800,
+                    updated=28800,status='Ready',expires=115200,levels=dict(entry=10,sl=9,tp=13))
+        self.s=dict(id=self.t['id'],side=1,start=14400,close=28800,range=[9,11],
+                    status='Ready',events=[['Confirmed',28800],['Ready',28800]])
+
+    def test_cutoffs(self):
+        for status in route.STAGES:
+            for value in (1.99999999,None,float('nan')):
+                self.assertEqual(route.target(dict(self.t,atr=value,status=status)),route.DEFAULT)
+            for value in (2,2.0001,5):
+                self.assertEqual(route.target(dict(self.t,atr=value,status=status)),route.CRT)
+        for status in route.OUTCOMES:
+            for value in (None,0.2,2,7):
+                self.assertEqual(route.target(dict(self.t,status=status,atr=value)),route.RESULTS)
+
+    def test_confirmation(self):
+        self.assertEqual(route.milestones([self.s],{14400:1.999},28800),[])
+        self.assertEqual(route.milestones([self.s],{14400:2},29401),[])
+        m=route.milestones([self.s],{14400:2},28801)[0]
+        self.assertEqual(m['status'],'Confirmed')
+        self.assertNotIn('levels',m)
+        self.assertFalse(route.milestones([dict(self.s,events=[['Potential',2]])],{14400:2},28800))
+
+    @patch('urllib.request.build_opener')
+    def test_lifecycle_delivery(self,opener):
+        post=opener.return_value.open
+        post.return_value.__enter__.return_value.status=200
+        post.return_value.__enter__.return_value.read.return_value=b'{"id":"101","guild_id":"22","channel_id":"33"}'
+        db=self.q.db
+        cohort=journal.initialize(db,{},0)
+        changes=journal.record(db,cohort,self.t['symbol'],[self.t],[Bar(28800,11,11,8,9)],29100)
+        self.assertEqual([r['status'] for r in changes],['Ready','Open','SL'])
+        pending=route.milestones([self.s],{14400:2},29100)
+        batch=list(route.events(db,cohort[0],self.t['symbol'],pending,changes))
+        self.q.submit(batch)
+        self.assertEqual(self.q.depth(),4)
+        with patch('market_charts.attachments',return_value=[]):
+            for key in [route.CRT,route.CRT,route.CRT,route.RESULTS]:
+                self.assertEqual(self.q.send(29101),'Sent')
+                self.assertEqual(post.call_args.args[0].full_url,self.env[key]+'?wait=true')
+        self.q.submit(batch)
+        self.assertEqual(self.q.depth(),0)
+        self.assertEqual(post.call_count,4)
+
+    def test_unfilled_expiry(self):
+        s=dict(self.s,status='Expired',expires=115200)
+        event=route.milestones([s],{14400:.4},115201)[0]
+        self.assertEqual(event['status'],'Expired')
+        self.assertNotIn('levels',event)
+        self.assertIn('closed',line(dict(event,symbol='DEMO_USDT')))
+
+    @patch('market_charts.load')
+    def test_confirmed_panel(self,load):
+        for side,expected in [(1,8),(-1,12)]:
+            t=dict(self.s,status='Confirmed',side=side,updated=28800,symbol='DEMO_USDT',atr=2)
+            load.return_value={'4h':[Bar(0,10,11,9,10),Bar(14400,10,12 if side<0 else 11,8 if side>0 else 9,10),
+                                     Bar(28800,10,99,1,10)]}
+            png=render(t)
+            self.assertEqual(t['_sweep'],expected)
+            self.assertIn(str(expected),line(t))
+            with Image.open(io.BytesIO(png)) as img:
+                self.assertEqual(img.size,(1080,864))
+
+    def test_mixed_queue(self):
+        self.q.submit([self.t,dict(self.t,symbol='B',atr=1),dict(self.t,symbol='C',status='TP')])
+        self.assertEqual([e['symbol'] for e in self.q.claim(28801)],['DEMO_USDT'])
+        self.assertEqual(self.q.depth(),2)

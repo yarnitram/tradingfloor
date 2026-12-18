@@ -34,12 +34,20 @@ def render(event, root=Path('data/market-v2/candles')):
     close = int(match[1]) + 14400
     data = load(root / (symbol+'.z'))
     # Exclude forming candles even if the setup is Open.
-    for frame, step in [('4h',14400),('15m',900),('5m',300)]:
+    frames=[('4h',14400)]
+    if 'levels' in event:
+        frames.extend([('15m',900),('5m',300)])
+    for frame, step in frames:
         cutoff = close if frame == '4h' else event['updated']
         data[frame] = [b for b in data[frame] if b.t+step <= cutoff]
         if not data[frame] or data[frame][-1].t+step != cutoff//step*step:
             raise ValueError('Missing closed candles')
-    event["_context"]=context(event,data["5m"])
+    if len(data['4h'])<2:
+        raise ValueError('Missing reference candle')
+    c2=data['4h'][-1]
+    event['_sweep']=c2.l if event['side']==1 else c2.h
+    if 'levels' in event:
+        event["_context"]=context(event,data["5m"])
     row = dict(event, exchange='MEXC', name='CRT 4H', frame='4h', mid='15m',
                small='5m', close=close, market_chart=True)
     return chart(row, data)

@@ -15,7 +15,7 @@ import paper_journal as journal
 import lifecycle
 import strategy_lab
 import historical_lab
-import hashlib
+import discord_routes as routing
 import urllib.parse
 from contextlib import closing
 from scan_health import history
@@ -72,13 +72,17 @@ def analyze(data, now, collect=False):
         active[-1]['atr'] = ratios.get(row['start'])
     active.sort(key=lambda x:(READY.index(x['status']),-x['start']))
     if collect:
+        result_events = routing.milestones(signals,ratios,now)
         candidates = [dict({k:s[k] for k in ('id','side','levels','ready','expires','range','signal','bias','zones')},
                            atr=ratios.get(s['start']))
                       for s in signals if 'levels' in s and s['levels']['entry'] != s['levels']['sl']]
     result = dict(asof=now,period=current,lo=ref.l,hi=ref.h,atr=ratio,
                 low=min((x.l for x in tail),default=None),high=max((x.h for x in tail),default=None),
                 active=active)
-    return (result,candidates,five) if collect else result
+    if collect:
+        result['_milestones']=result_events
+        return result,candidates,five
+    return result
 
 
 def snapshot(now):
@@ -227,18 +231,19 @@ def serve():
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
     cohort=journal.initialize(db,CONFIG,int(time.time()))
-    destination=os.getenv('TFMARKET_DISCORD_WEBHOOK','')
-    delivery='Waiting' if destination else 'Off'
-    scope=cohort[0]+'/'+hashlib.sha256(destination.encode()).hexdigest()
-    init_delivery(db,scope)
+    routes=routing.routes(cohort[0])
+    delivery='Waiting' if routes else 'Off'
+    scope=routes.get(routing.DEFAULT,cohort[0]+'/disabled')
+    for bucket in set(routes.values())|{scope}:
+        init_delivery(db,bucket)
     with LOCK:
         HEALTH.update(timing=history(db),journal=journal.report(db,cohort,int(time.time())),discord=delivery)
         BOOK.update((s,json.loads(body)) for s,body in db.execute('SELECT * FROM latest'))
-    alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope) if delivery!='Off' else None
+    alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope,routes=routes) if delivery!='Off' else None
     if alerts:
         threading.Thread(target=alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
-    server.cohort,server.scope=cohort[0],scope
+    server.cohort,server.scope=cohort[0],routes or scope
     threading.Thread(target=server.serve_forever,daemon=True).start()
     threading.Thread(target=TICKERS.run,daemon=True).start()
     inventory=json.loads(listing.read_text()) if listing.exists() else {}
@@ -276,8 +281,12 @@ def serve():
             for i,f in enumerate(as_completed(futures),1):
                 sym=futures.pop(f)
                 row,candidates,bars=f.result()
+                pending=row.pop('_milestones',[])
                 if bars:
-                    events.extend(journal.record(db,cohort,sym,candidates,bars,row['asof']))
+                    changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
+                    pending=[t for t in pending if ('Confirmed' if t['status']=='Confirmed'
+                             else routing.RESULTS) in routes]
+                    events.extend(routing.events(db,cohort[0],sym,pending,changes))
                 failures+=int('error' in row)
                 with LOCK:
                     BOOK[sym]=row

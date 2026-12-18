@@ -39,7 +39,89 @@ def backdrop():
     return src.resize((1080,1350),Image.Resampling.BICUBIC)
 
 
+def crt_panel(img,r,bars,y):
+    d=ImageDraw.Draw(img)
+    low,high=r['range']
+    long=r['side']==1
+    sweep=bars[-1].l if long else bars[-1].h
+    candles=bars[-12:]
+    d.rounded_rectangle((46,y,1034,y+367),22,'#101824',BLUE,2)
+    def label(x,h,value,color,size=18,bold=True,maxwidth=260):
+        while size>11 and d.textlength(value,font=font(size,bold))>maxwidth:
+            size-=1
+        d.text((x,y+h),value,font=font(size,bold),fill=color,anchor='lt')
+    label(72,23,'4H   /   CRT RANGE',WHITE,20)
+    label(650,24,'C1  Reference',MUTED,17)
+    label(843,24,'C2  Sweep',GOLD,17)
+    left,right=74,693
+    dx=(right-left)/len(candles)
+    bottom,top=y+303,y+80
+    lo=min(low,min(b.l for b in candles))
+    hi=max(high,max(b.h for b in candles))
+    def Y(p):
+        return round(bottom-(p-lo)/(hi-lo or 1)*(bottom-top))
+    for j in range(5):
+        yy=top+j*(bottom-top)/4
+        d.line((left,yy,right,yy),fill='#26334a')
+    for j,color in ((2,'#163662'),(1,'#433522')):
+        x=right-dx*j
+        d.rectangle((x,top-10,x+dx-1,bottom+10),fill=color)
+        label(x+dx/2-11,322,'C'+str(3-j),GOLD if j==1 else MUTED,15)
+    for i,b in enumerate(candles):
+        x=left+dx*(i+.5)
+        color=GREEN if b.c>=b.o else RED
+        d.line((x,Y(b.h),x,Y(b.l)),color,3)
+        a,z=sorted((Y(b.o),Y(b.c)))
+        d.rectangle((x-dx*.26,a,x+dx*.26,max(z,a+2)),fill=color)
+    levels=[(high,'CRT HIGH','#aaccff'),(low,'CRT LOW','#aaccff'),
+            (sweep,'SWEEP LOW' if long else 'SWEEP HIGH',GOLD)]
+    previous=top-70
+    for i,(p,name,c) in enumerate(sorted(levels,reverse=True)):
+        actual=Y(p)
+        at=min(bottom-(2-i)*71,max(actual,previous+71))
+        previous=at
+        if c==GOLD:
+            x=right-dx/2
+            d.ellipse((x-6,actual-6,x+6,actual+6),outline=GOLD,width=3)
+            d.line((x+6,actual,right,actual),fill=c,width=2)
+        else:
+            for x in range(left,right,12):
+                d.line((x,actual,x+7,actual),fill=c,width=2)
+        d.line((right,actual,right+12,actual,right+44,at,right+57,at),fill=c,width=2)
+        label(766,at-y-20,name,c,16)
+        label(766,at-y+3,price(p),WHITE,23,maxwidth=244)
+    when=datetime.fromtimestamp(bars[-1].t+14400,PHT)
+    label(74,322,when.strftime('CRT close   %d %b   %H:%M PHT'),MUTED,16,False,470)
+
+
+def confirmation(r,data):
+    img=backdrop().crop((0,0,1080,864))
+    d=ImageDraw.Draw(img)
+    d.rectangle((0,0,7,863),fill=GOLD)
+    dt=datetime.fromtimestamp(r['updated'],PHT)
+    side='LONG' if r['side']==1 else 'SHORT'
+    d.text((48,40),'TRADING FLOOR   /   MEXC FUTURES',fill=GOLD,font=font(19,True))
+    d.text((1030,42),dt.strftime('%d %b %Y   %H:%M PHT').upper(),anchor='rt',fill=MUTED,font=font(18,True))
+    ticker='$'+r['symbol'].removesuffix('_USDT')
+    size=72
+    while size>16 and d.textlength(ticker,font=font(size,True))>980:
+        size-=2
+    d.text((45,95),ticker,anchor='lt',font=font(size,True),fill=WHITE)
+    d.text((48,204),'4H CRT    /    '+side+'    ·    '+r['status'].upper(),fill=WHITE,font=font(26,True))
+    if r.get('atr') is not None:
+        d.text((1030,210),f"C1   {r['atr']:.4f}× ATR",anchor='rt',fill=GOLD,font=font(20,True))
+    crt_panel(img,r,data['4h'],278)
+    note='Waiting for a valid 5m entry setup.' if r['status']=='Confirmed' else 'Entry window expired without a valid setup.'
+    d.text((49,697),note,font=font(29,True),fill=WHITE)
+    d.text((49,797),'PAPER TRADING    /    NO ENTRY LEVELS',font=font(17,True),fill=GOLD)
+    buf=BytesIO()
+    img.save(buf,'PNG',compress_level=3)
+    return buf.getvalue()
+
+
 def chart(r,data):
+    if 'levels' not in r:
+        return confirmation(r,data)
     img=backdrop().copy()
     d=ImageDraw.Draw(img)
     def text(x,y,value,size,color=WHITE,bold=False,width=None,right=False):
@@ -130,6 +212,12 @@ def chart(r,data):
     text(80,1233,'BIAS AT READY    '+bias,18,MUTED,True,910)
     text(48,1307,'PAPER TRADING',16,GOLD,True)
     text(1031,1307,'Not financial advice',16,MUTED,right=True)
+    extended=Image.new('RGB',(1080,1740),'#060f23')
+    extended.paste(img.crop((0,0,1080,844)),(0,0))
+    extended.paste(img.crop((0,844,1080,1350)),(0,1234))
+    ImageDraw.Draw(extended).rectangle((0,844,7,1234),fill=GOLD)
+    crt_panel(extended,r,data['4h'],852)
+    img=extended
     buf=BytesIO()
     img.save(buf,'PNG',compress_level=3)
     return buf.getvalue()

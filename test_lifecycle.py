@@ -81,8 +81,9 @@ class Lifecycle(unittest.TestCase):
         self.assertFalse(self.q.depth())
         self.assertFalse(timeline(self.db,cohort[0],'test')['items'])
         self.q.submit(events)
-        self.q.scope='other'
-        self.assertFalse(self.q.depth())
+        other=Alerts(MagicMock(),scope='other',path='unused')
+        self.assertFalse(other.depth(self.db))
+        self.assertEqual(self.q.depth(),1)
 
     @patch('market_alerts.journal.digest')
     def test_new_state_during_post(self,digest):

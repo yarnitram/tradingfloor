@@ -77,3 +77,9 @@ Setups require a sweep starting inside the window and Ready before its end. Open
 The all-futures sender uses a 1080 × 1350 Trading Floor card with a 5m execution chart, stop and target shading, setup notes and bias at Ready. The 4H CRT and 0.382 entry rules are unchanged. The 0.618 level is a visual reference derived from the original swing and confirmation wick. R:R is gross from stored prices. The last closed 5m candle at the event supplies the displayed close and distance. EMA200 starts with a 200-bar mean, uses subsequent cached closes and is omitted when history is short. Bias alignment, zones and warnings are descriptive only. No external grade or win statistics are imported.
 
 Chart rendering stays on the delivery worker. Batches reserve space for the extra context. Missing cache still permits text delivery. The original BTC/ETH service and its separate renderer are unchanged.
+
+## Discord routing and 4H panels
+
+The optional TFMARKET_CRT_WEBHOOK receives Confirmed, Ready and Open for reference range divided by prior 4H Wilder ATR(14) >= 2 before rounding. These stages have separate durable queue rows. TFMARKET_RESULTS_WEBHOOK receives TP, SL and Expired for all ATR values, including confirmed ranges expiring without a valid entry. The original channel retains other existing events including Ready and Open below the threshold or without ATR. No new low-ATR Confirmed alerts. Both variables use the same private environment file as the original webhook. The existing ten-minute alert freshness window remains in effect.
+
+Confirmed cards show only the closed 4H range and actual sweep. Once levels exist the card adds the 5m execution view. C1 high and low are drawn from the setup. C2 sweep is the closed 4H high for shorts and low for longs. No synthetic entry levels are used. If candles are missing, text delivery remains available. No threshold is applied to scanning or journal eligibility.

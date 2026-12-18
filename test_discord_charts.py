@@ -25,7 +25,7 @@ class Attachments(unittest.TestCase):
         with patch.object(charts,'load',return_value=self.data):
             png = charts.render(self.event)
         with Image.open(io.BytesIO(png)) as image:
-            self.assertEqual(image.size,(1080,1350))
+            self.assertEqual(image.size,(1080,1740))
             self.assertEqual(image.format,'PNG')
             image.verify()
         self.assertLess(len(png),900000)
@@ -97,7 +97,7 @@ class Attachments(unittest.TestCase):
             event=dict(self.event,side=direction,levels=dict(entry=105,sl=105-direction,tp=105+3*direction))
             with patch.object(charts,'load',return_value=self.data.copy()):
                 image=Image.open(io.BytesIO(charts.render(event)))
-                self.assertEqual(image.size,(1080,1350))
+                self.assertEqual(image.size,(1080,1740))
                 self.assertEqual(image.getpixel((1,1)),(255,207,71))
 
     def test_batch_budget(self):
