@@ -48,11 +48,14 @@ def metrics(rows):
 
 
 def compare(db, cohort, query):
+    trades=(json.loads(row[0]) for row in db.execute(
+        'SELECT body FROM paper WHERE k=? ORDER BY symbol,setup',(cohort,)))
+    return compare_rows(trades,query)
+
+
+def compare_rows(trades,query):
     custom=parameters(query)
-    rows=[]
-    for body, in db.execute('SELECT body FROM paper WHERE k=? ORDER BY symbol,setup',(cohort,)):
-        t=json.loads(body)
-        rows.append((t,net_trade(t)))
+    rows=[(t,net_trade(t)) for t in trades]
     presets=[('Custom',*custom),('ATR ≥ 1×',1,'any','any'),('ATR ≥ 1.5×',1.5,'any','any'),
              ('ATR ≥ 2×',2,'any','any'),('4H aligned',0,'4h','any'),
              ('15m aligned',0,'15m','any'),('Both aligned',0,'both','any'),

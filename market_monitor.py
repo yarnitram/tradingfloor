@@ -14,6 +14,7 @@ import time
 import paper_journal as journal
 import lifecycle
 import strategy_lab
+import historical_lab
 import hashlib
 import urllib.parse
 from contextlib import closing
@@ -125,6 +126,24 @@ class View(BaseHTTPRequestHandler):
         elif self.path=='/market.json':
             body=json.dumps(snapshot(int(time.time())),allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
+        elif self.path.split('?')[0] in ('/replay.json','/replay.csv'):
+            try:
+                query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,
+                                            keep_blank_values=True,max_num_fields=4)
+                name,=query.pop('window',[])
+                folder=STATE/'research'
+                if self.path.startswith('/replay.csv?'):
+                    snapshot=historical_lab.read_snapshot(folder,name)
+                    body=historical_lab.export(snapshot,query).encode()
+                    mime='text/csv'
+                else:
+                    page=historical_lab.split_report(folder,name,query)
+                    body=json.dumps(page,allow_nan=False).encode()
+                    mime='application/json'
+            except FileNotFoundError:
+                return self.send_error(404)
+            except ValueError:
+                return self.send_error(400)
         elif self.path.split('?')[0]=='/lab.json':
             try:
                 query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,
@@ -160,6 +179,8 @@ class View(BaseHTTPRequestHandler):
         self.send_response(200)
         if compress:
             self.send_header('Content-Encoding','gzip')
+        if mime=='text/csv':
+            self.send_header('Content-Disposition',f'attachment; filename="CRT-{name}.csv"')
         self.send_header('Vary','Accept-Encoding')
         self.send_header('X-Frame-Options','DENY')
         self.send_header('Content-Type',mime+'; charset=utf-8')

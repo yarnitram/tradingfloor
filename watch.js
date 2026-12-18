@@ -252,20 +252,38 @@ async function compareLab(){
   const row=cell(table,'tr','')
   for(const v of values)cell(row,'td',v)
  }
- info.textContent='Reading forward trades…'
+ const source=$('labSource').value
+ if(source!=='forward')query.set('window',source)
+ $('labHistory').hidden=true
+ info.textContent='Reading recorded setups…'
  summary.replaceChildren()
  presets.replaceChildren()
  $('labCoverage').textContent=''
  try{
-  const response=await fetch('/lab.json?'+query,{cache:'no-store',signal:AbortSignal.timeout(15000)})
+  const response=await fetch((source==='forward'?'/lab.json?':'/replay.json?')+query,{cache:'no-store',signal:AbortSignal.timeout(15000)})
   if(!response.ok)throw Error()
-  const {all,rules}=await response.json()
+  const {all,rules,window:period,periods}=await response.json()
   if(id!==labRequest)return
   const [custom,...singles]=rules
   for(const [label,m] of [['All CRT',all],['Eligible baseline',custom.baseline],['Custom',custom.selected]]){
    add(summary,[label,m.setups,sample(m),rate(m),numeric(m.net),numeric(m.average),numeric(m.drawdown)])
   }
-  info.textContent='Journal snapshot · '+new Date().toISOString().slice(11,19)+' UTC · '+(custom.selected.closed<30?'Small sample. Wait for more closed fills before drawing conclusions.':'Compare sample sizes alongside returns.')
+  const historical=source!=='forward'
+  if(historical){
+   const iso=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ')
+   $('labHistory').hidden=false
+   $('labDates').textContent=iso(period.start)+' to '+iso(period.end)+' UTC (end excluded) · '+period.used+' / '+period.total+' markets · '+Object.entries(period.states).map(([k,n])=>k+' '+n).join(' · ')
+   $('labDownload').href='/replay.csv?'+query
+   $('labDownload').download='CRT-'+source+'.csv'
+   $('labSplit').hidden=!periods.length
+   const body=$('labPeriods')
+   body.replaceChildren()
+   for(const {window:w,rule} of periods){
+    const s=rule.selected
+    add(body,[iso(w.start).slice(0,10),(w.end-w.start)/86400,numeric(rule.baseline.net),sample(s),rate(s),numeric(s.net),numeric(s.drawdown)])
+   }
+  }
+  info.textContent=(historical?'Historical snapshot · ':'Journal snapshot · '+new Date().toISOString().slice(11,19)+' UTC · ')+(custom.selected.closed<30?'Small sample. Wait for more closed fills before drawing conclusions.':'Compare sample sizes alongside returns.')
   $('labCoverage').textContent=custom.selected.setups+' of '+custom.baseline.setups+' eligible setups matched · '+custom.missing+' missing required data.'
   for(const {label,baseline:b,selected:s,missing} of singles){
    const delta=s.average==null||b.average==null?null:s.average-b.average
@@ -279,6 +297,8 @@ $('labPanel').ontoggle=()=>{if($('labPanel').open)compareLab()}
 $('labForm').onsubmit=e=>{e.preventDefault();compareLab()}
 $('labForm').oninput=()=>{
  ++labRequest
+ $('labHistory').hidden=true
+ $('labRows').replaceChildren()
  $('labInfo').textContent='Filters changed. Press Compare to update the results.'
  $('labCompare').replaceChildren()
  $('labCoverage').textContent=''
