@@ -3,6 +3,13 @@ from engine import Bar, scan
 from feeds import demo
 
 class BodyClose(unittest.TestCase):
+    def test_doji_reference_is_not_a_crt(self):
+        from unittest.mock import patch
+        from engine import scan, Bar
+        data={"4h":[Bar(0,100,105,95,100),Bar(14400,100,106,96,100)],"15m":[],"5m":[]}
+        with patch("engine.structure",return_value=([],[])):
+            self.assertEqual(scan(data,"4h",dict(hours=24,entry=.382,sl=1.05,tp=-2),28800),[])
+
     def test_sweep_close_must_be_strictly_inside_reference_body(self):
         data, now = demo()
         first = data['4h'][0]

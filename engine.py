@@ -117,6 +117,7 @@ def scan(data,frame,cfg,now):
     results=[]
     for ref,b in zip(big,big[1:]):
         if b.t>now: continue
+        if ref.o==ref.c: continue
         if minimum and scores.get(b.t,0)<minimum: continue
         end=b.t+TF[frame]
         # Closed history is sorted. No sweep is possible without the first small bar.
