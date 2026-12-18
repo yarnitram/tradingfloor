@@ -1,0 +1,26 @@
+[Unit]
+Description=Trading Floor paper scanner and private dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tradingfloor
+Group=tradingfloor
+WorkingDirectory=/opt/tradingfloor/current
+ExecStart=/opt/tradingfloor/.venv/bin/python -Bu vps.py
+Restart=always
+RestartSec=15
+Environment=DISCORD_WEBHOOK=
+StateDirectory=tradingfloor
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tradingfloor
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

@@ -66,3 +66,7 @@ engine.py implements strategy rules. feeds.py includes both public market adapte
 ## Public MEXC candle fallback
 
 Each request starts at api.mexc.com. Network failures and selected server errors trigger a single attempt at api.mexc.co. The live scanner also checks candle freshness, continuity and prices. Inspect scanner logs for fallback use. Explicit API rejections, access denials, rate limits and certificate verification failures do not trigger a second host. The alternate endpoint was tested for public candles only. Never send account credentials to it.
+
+## Private Debian deployment
+
+Run the tracked release from /opt/tradingfloor/current using tradingfloor.service and a dedicated tradingfloor system account. Point the release data symlink to /var/lib/tradingfloor and install the Python requirements in /opt/tradingfloor/.venv. The service uses only public feeds and disables Discord. Access the loopback-only report with SSH local forwarding to 127.0.0.1:8787 on the server. Use only one scanner for the active journal. Stop the service before switching releases and back up SQLite first.
