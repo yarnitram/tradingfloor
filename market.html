@@ -1,68 +1,48 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Trading Floor · Market watch</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Watch · Trading Floor</title>
 <style>
-*{box-sizing:border-box}body{background:#0b121c;color:#e3edf5;font:15px/1.5 system-ui;margin:0}main{max-width:1460px;padding:24px 4%;margin:auto}
-header,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{border-bottom:1px solid #26364a;padding-bottom:20px}strong{font-size:19px}small,#health,footer{color:#9fb2c6}#health{margin-left:auto}b,.up{color:#54dfc1}.down{color:#ffa881}
-h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:22px 0 5px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:20px 0}
-.cards div,input,select{padding:12px;border:1px solid #2a3b52;border-radius:9px;background:#121f30;color:inherit;font:inherit}
-.cards span{display:block;font-size:24px;font-weight:650}input{max-width:190px}.scroll{overflow:auto;max-height:62vh;margin:18px 0}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
-td,th{padding:11px 12px;border-bottom:1px solid #233247;text-align:right}td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}th{background:#19283a;color:#bcccdc;position:sticky;top:0}tr:hover{background:#132338}footer{font-size:13px}#warn{color:#ffc17a}
-</style>
-<main><header><strong><b>▥</b> Trading Floor</strong><small> MEXC &nbsp; / &nbsp; USDT PERPETUALS &nbsp; / &nbsp; PAPER</small><span id="health">Connecting…</span></header>
-<h1>Market watch</h1><small>4H reference · 15m context · 5m structure &nbsp; / &nbsp; Times in UTC</small>
-<div id="warn" role="status"></div><div class="cards" id="counts"></div>
-<nav><input id="pair" placeholder="Search symbol" aria-label="Search symbol">
-<select id="status" aria-label="State"><option>All pairs</option><option>Active setups</option><option>Ready</option><option>Open</option><option>Confirmed</option><option>One-sided sweep</option><option>Two-sided</option><option>Unavailable</option></select>
-<select id="atr" aria-label="Minimum ATR"><option value="0">ATR off</option><option value="1">≥ 1.0× ATR</option><option value="1.25">≥ 1.25× ATR</option><option value="1.5">≥ 1.5× ATR</option><option value="2">≥ 2× ATR</option></select>
-<small id="shown"></small></nav>
-<div class="scroll"><table><thead><tr><th>Symbol</th><th>Last</th><th>Tick age</th><th>4H low</th><th>4H high</th><th>Range / ATR</th><th>Live sweep</th><th>Scan age</th><th>Paper setups · entry / stop / target</th></tr></thead><tbody id="rows"></tbody></table></div>
-<footer>Live sweeps are provisional. A closed 4H candle must return inside its reference range. The range columns describe the current cycle. Each earlier setup has its own ATR ratio. The ATR filter applies to setups when present, otherwise to the current range. Tick age measures time since the last message for that symbol. Signals use the latest 900 candles per timeframe and are research snapshots, not a permanent trade ledger.</footer></main>
-<script>
-const $=id=>document.getElementById(id), fmt=v=>v==null?'—':Number(v.toPrecision(9)).toString(), ratio=v=>v==null?'—':v.toFixed(2)+'×'
-let model
-function draw(){
- if(!model)return
- const {now,stream:s,health:h,rows}=model
- const live=s.connected&&now-s.last<25
- $('health').textContent=(live?'● Stream online':'Stream waiting')+' · '+(h.done||0)+' / '+rows.length+' scanned this cycle'
- $('warn').textContent=[!live?'Ticker updates unavailable. Prices may be stale.':'',h.discovery_error?'Discovery failed. Using cached inventory.':''].filter(Boolean).join(' ')
- const valid=r=>!!r.sweep&&!r.error&&now-r.asof<600
- const one=r=>['Low','High'].includes(r.sweep)
- const active=rows.filter(valid).flatMap(r=>r.active)
- $('counts').replaceChildren()
- for(const [name,val] of [['Contracts',rows.length],['Tickers seen',rows.filter(r=>r.tick).length],['Scannable',rows.filter(valid).length],['Single sweeps',rows.filter(r=>valid(r)&&one(r)).length],['Confirmed',active.filter(x=>x.status==='Confirmed').length],['Ready',active.filter(x=>x.status==='Ready').length],['Paper open',active.filter(x=>x.status==='Open').length]]){
-  let el=document.createElement('div');el.innerHTML='<small>'+name+'</small><span>'+val+'</span>';$('counts').append(el)
- }
- const state=$('status').value,min=Number($('atr').value),query=$('pair').value.toUpperCase().trim()
- const filtered=[]
- for(const r of rows){
-  if(!r.symbol.includes(query))continue
-  const list=valid(r)?r.active.filter(x=>!min||x.atr>=min):[]
-  if(min&&(!valid(r)||(r.active.length?!list.length:r.atr<min)))continue
-  if(state!=='All pairs'&&!(state==='Unavailable'?!valid(r):state==='Active setups'?list.length:state==='One-sided sweep'?valid(r)&&one(r):state==='Two-sided'?valid(r)&&r.sweep===state:list.some(x=>x.status===state)))continue
-  filtered.push({r,list,rank:list.length?['Ready','Open','Confirmed'].indexOf(list[0].status):valid(r)&&one(r)?3:4})
- }
- filtered.sort((a,b)=>a.rank-b.rank||a.r.symbol.localeCompare(b.r.symbol))
- $('shown').textContent=filtered.length+' pairs shown · totals above cover all pairs'
- const body=document.createDocumentFragment()
- for(const {r,list} of filtered){
-  const tr=document.createElement('tr')
-  const signal=list.map(x=>[x.status,x.side===1?'Long':'Short',new Date(x.start*1000).toISOString().slice(5,16).replace('T',' '),ratio(x.atr),x.levels?[x.levels.entry,x.levels.sl,x.levels.tp].map(fmt).join(' / '):''].join(' ')).join('  •  ')
-  const note=valid(r)?signal||'—':r.error||'Waiting for fresh candles'
-  for(const value of [r.symbol,fmt(r.price),r.tick?now-r.tick+'s':'—',fmt(r.lo),fmt(r.hi),ratio(r.atr),valid(r)?r.sweep:'—',r.asof?now-r.asof+'s':'—',note]){
-   const td=document.createElement('td');td.textContent=value;tr.append(td)
-  }
-  tr.lastChild.className=!valid(r)?'down':list.length?'up':''
-  body.append(tr)
- }
- $('rows').replaceChildren(body)
-}
-for(const id of ['pair','atr','status'])$(id).oninput=draw
-async function poll(){
- try{let r=await fetch('/market.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error();model=await r.json();draw()}
- catch(e){$('health').textContent='Disconnected';$('warn').textContent='Dashboard offline. Last values are stale.'}
- finally{setTimeout(poll,5000)}
-}
-poll()
-</script></html>
+:root{color-scheme:dark;--bg:#0a111b;--panel:#101c29;--stroke:#253749;--text:#e9f1f8;--muted:#9badc3;--up:#52dfba;--down:#ff867f;--gold:#ffd078;--blue:#80baff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{margin:auto;padding:0 3% 24px;max-width:1760px}
+header,.flex,nav,.toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{padding:18px 0;border-bottom:1px solid var(--stroke)}strong{font-size:18px}small,.muted,footer{color:var(--muted);font-size:12px}.right{margin-left:auto}.up{color:var(--up)}.down{color:var(--down)}.gold{color:var(--gold)}.blue{color:var(--blue)}
+h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-spacing:1.6px;font-weight:700}button,input,select{background:#142437;color:var(--text);border:1px solid #30455c;border-radius:7px;padding:9px 11px;font:inherit;min-width:0;max-width:100%}button,select{cursor:pointer}button:hover,button[aria-pressed=true],tr:hover{background:#1c3947;color:var(--up)}button[aria-pressed=true]{border-color:#48c7ac}button:focus-visible,tr:focus-visible,select:focus-visible{outline:2px solid var(--gold)}button:disabled{opacity:.4}#find{width:156px}
+#totals{display:grid;grid-template-columns:repeat(6,1fr);margin:18px 0;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);overflow:hidden}#totals div{padding:12px 17px;border-right:1px solid var(--stroke)}#totals b{display:block;font-size:23px}nav{margin-bottom:14px}#workspace{display:grid;grid-template-columns:minmax(360px,38%) minmax(0,1fr);gap:14px}article,aside,details{background:var(--panel);border:1px solid var(--stroke);border-radius:12px;min-width:0}aside{overflow:hidden}.bar{padding:12px 14px}.scroll{height:600px;overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px;text-align:left;white-space:nowrap}td,th{padding:10px 12px;border-bottom:1px solid var(--stroke)}th{position:sticky;top:0;color:var(--muted);font-size:12px;background:#152435}td:nth-child(n+3),th:nth-child(n+3){text-align:right}td small{display:block}tbody tr{cursor:pointer}tr.selected{background:#17333c;box-shadow:inset 3px 0 var(--up)}article{padding:16px}.toolbar{margin:12px 0}.toolbar button{padding:6px 10px}#setup{max-width:100%;width:100%}canvas{display:block;width:100%;height:clamp(300px,36vh,520px);touch-action:pan-y;cursor:crosshair;background:#0c1723;border-radius:8px}#ohlc{min-height:24px;font:12px/1.6 ui-monospace,monospace;color:#c1d1e4}
+#levels{display:flex;flex-wrap:wrap;gap:8px 18px;padding:12px 0}#levels b{display:block;font-size:15px}#warn{color:var(--gold);margin-top:8px}#events{margin-top:12px;padding:10px 15px}summary{cursor:pointer}#events button{margin:5px}footer{margin:15px 0}#toast{color:var(--gold)}#price{font-size:19px}#meta{overflow-wrap:anywhere}
+@media(max-width:1060px){#workspace{grid-template-columns:1fr}.scroll{height:300px}#totals{grid-template-columns:repeat(3,1fr)}#totals div{padding:7px 12px}#totals b{font-size:19px}}
+@media(max-width:620px){body{font-size:13px}main{padding:0 10px 14px}#find,nav select{width:calc(50% - 5px);flex:auto}header{gap:7px;padding:10px 0}#health{margin-left:0;width:100%}td,th{padding:8px 6px}article{padding:10px}#totals{margin:10px 0}#totals small{font-size:11px}.scroll{height:230px}#price{font-size:16px}#ohlc{min-height:40px}.toolbar{gap:5px}.toolbar button{padding:7px 9px}#workspace{gap:10px}canvas{height:290px}}
+</style></head>
+<body><main>
+<header><strong><span class="up">▥</span> Trading Floor</strong><span class="eyebrow up">PAPER</span><span class="right muted" id="health">Connecting…</span><button id="notify" aria-pressed="false">Alerts off</button></header>
+<div id="warn" role="status"></div>
+<div class="flex" style="margin-top:14px"><h1>Market watch</h1><small>MEXC · USDT perpetuals · UTC</small></div>
+<div id="totals"></div>
+<nav>
+<input id="find" type="search" placeholder="Search symbol" aria-label="Search symbol">
+<select id="status" aria-label="Setup status"><option value="">All states</option><option>Ready</option><option>Open</option><option>Confirmed</option><option>One-sided sweep</option><option>Two-sided</option><option>Inside</option><option>Unavailable</option></select>
+<select id="dir" aria-label="Direction"><option value="">Both directions</option><option value="1">Long</option><option value="-1">Short</option></select>
+<select id="kind" aria-label="Structure"><option value="">All breaks</option><option>CHoCH</option><option>MSS</option></select>
+<select id="atr" aria-label="Minimum ATR"><option value="0">ATR off</option><option value="1">≥ 1× ATR</option><option value="1.25">≥ 1.25× ATR</option><option value="1.5">≥ 1.5× ATR</option><option value="2">≥ 2× ATR</option></select>
+<select id="sort" aria-label="Rank by"><option value="stage">Rank · stage</option><option value="new">Newest setup</option><option value="size">Highest ATR ratio</option><option value="near">Closest to entry</option><option value="symbol">Symbol A–Z</option></select>
+<button id="reset">Reset</button></nav>
+<div id="workspace">
+<aside><div class="bar flex"><b id="count">Loading pairs…</b><small class="right">Select a row to inspect</small></div>
+<div class="scroll"><table><thead><tr><th>Symbol</th><th>Stage</th><th>Last price</th><th>ATR</th></tr></thead><tbody id="rows"></tbody></table></div></aside>
+<article id="detail">
+<div class="flex"><strong id="title">Choose a pair</strong><span class="right" id="price"></span></div>
+<div id="meta" class="muted"></div>
+<div style="margin-top:12px"><select aria-label="Chart setup" id="setup"></select></div>
+<div class="toolbar">
+<button data-tf="4h" aria-pressed="true">4H</button><button data-tf="15m">15m</button><button data-tf="5m">5m</button>
+<button id="focus" title="Center chart on selected CRT">Setup</button><button id="latest">Latest</button>
+<button class="right" id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button>
+</div>
+<div id="ohlc"></div>
+<canvas id="chart" role="img" aria-label="Candlestick chart with CRT levels"></canvas>
+<div id="levels"></div>
+<div id="context" class="muted"></div>
+<small>Drag to pan · hover or tap for OHLC · dashed lines show the selected range · last bar can change</small>
+</article></div>
+<details id="events"><summary>Recent transitions <span id="toast" aria-live="polite"></span></summary>
+<small>Opt in for new Confirmed, Ready and Open events across all symbols while this tab is connected. Browser notifications require permission. No Discord messages.</small><div id="log"></div></details>
+<footer>Totals count contracts across the full market. Each row shows its highest-ranked matching setup or the current 4H range. Stage order is Ready, Open, Confirmed, then provisional sweeps. Ranking is for navigation only. Candles refresh on the scan cycle. Live ticks update the last price separately. Rolling 900-bar snapshots can miss earlier signals.</footer>
+</main><script src="/watch.js"></script></body></html>

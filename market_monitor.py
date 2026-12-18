@@ -3,13 +3,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
+import gzip
+import re
 import logging
 import sqlite3
 import threading
 import time
 
 from engine import Bar, reference_scores, scan, TF
-from market_history import update
+from market_history import update, load
 from universe import refresh
 from ticker_stream import Tickers
 
@@ -56,7 +58,7 @@ def analyze(data, now):
     for row in signals:
         if row['status'] not in READY:
             continue
-        active.append({k:row[k] for k in ('id','start','side','status','levels','ready','expires','signal') if k in row})
+        active.append({k:row[k] for k in ('id','start','side','status','levels','ready','expires','signal','range','bias','zones','fill') if k in row})
         active[-1]['atr'] = ratios.get(row['start'])
     active.sort(key=lambda x:(READY.index(x['status']),-x['start']))
     return dict(asof=now,period=current,lo=ref.l,hi=ref.h,atr=ratio,
@@ -87,6 +89,20 @@ def snapshot(now):
     return dict(now=now,stream=stream,health=health,rows=rows)
 
 
+def chart_data(path):
+    match = re.fullmatch(r'/bars/([A-Za-z0-9]{1,48}_USDT)/(4h|15m|5m)', path)
+    if not match:
+        return None
+    symbol, frame = match.groups()
+    with LOCK:
+        if symbol not in BOOK:
+            return None
+    candles = load(CACHE / (symbol + '.z')).get(frame)
+    if not candles:
+        return None
+    return dict(symbol=symbol,frame=frame,seconds=TF[frame],bars=candles[-900:])
+
+
 class View(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=='/':
@@ -95,9 +111,23 @@ class View(BaseHTTPRequestHandler):
         elif self.path=='/market.json':
             body=json.dumps(snapshot(int(time.time())),allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
+        elif self.path=='/watch.js':
+            body=(ROOT/'watch.js').read_bytes()
+            mime='text/javascript'
         else:
-            return self.send_error(404)
+            data=chart_data(self.path)
+            if data is None:
+                return self.send_error(404)
+            body=json.dumps(data,allow_nan=False,separators=(',',':')).encode()
+            mime='application/json'
+        compress='gzip' in self.headers.get('Accept-Encoding','')
+        if compress:
+            body=gzip.compress(body,compresslevel=1)
         self.send_response(200)
+        if compress:
+            self.send_header('Content-Encoding','gzip')
+        self.send_header('Vary','Accept-Encoding')
+        self.send_header('X-Frame-Options','DENY')
         self.send_header('Content-Type',mime+'; charset=utf-8')
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
