@@ -72,18 +72,42 @@ def merge(old, new, frame, now):
     return validate(rows,frame,now)
 
 
+def roll(recent, small, tf, now):
+    """Rebuild the overlapping and new higher bars from complete 5m windows."""
+    sec=TF[tf]
+    if not recent or not small or recent[-1].t<small[0].t:
+        return None
+    base=recent[-1].t
+    if small[-1].t<now//300*300:
+        return None
+    chunks={}
+    for b in small:
+        if b.t>=base:
+            chunks.setdefault(b.t//sec*sec,[]).append(b)
+    if not chunks or base not in chunks:
+        return None
+    folded=[]
+    for t,part in chunks.items():
+        if part[0].t!=t or (t<now//sec*sec and part[-1].t+300!=t+sec):
+            return None
+        folded.append(Bar(t,part[0].o,max(x.h for x in part),min(x.l for x in part),part[-1].c))
+    return merge(recent,folded,tf,now)
+
+
 def update(root,symbol):
     path = root/(symbol+'.z')
     old = load(path)
     data = {}
-    for tf in ('4h','15m','5m'):
+    for tf in ('5m','15m','4h'):
         now = int(time.time())
         sec = TF[tf]
         recent = old.get(tf,[])
         boundary = now//sec*sec
-        if recent and recent[-1].t==boundary and tf!='5m':
-            data[tf]=recent
-            continue
+        if tf!='5m':
+            rolled=roll(recent,data['5m'],tf,now)
+            if rolled:
+                data[tf]=rolled
+                continue
         since = max(boundary-899*sec, recent[-1].t-sec if recent else 0)
         try:
             data[tf]=merge(recent,fetch(symbol,tf,since,now),tf,now)

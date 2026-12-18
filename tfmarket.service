@@ -1,0 +1,24 @@
+[Unit]
+Description=Trading Floor market monitor (paper only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=tfmarket
+Group=tfmarket
+WorkingDirectory=/var/lib/tfmarket
+ExecStart=/opt/tradingfloor/.market-venv/bin/python -Bu /opt/tradingfloor/market/market_monitor.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tfmarket
+MemoryMax=310M
+CPUQuota=85%
+Nice=5
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,183 @@
+"""Market-wide shadow scanner. All timestamps are UTC seconds, no order APIs."""
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import json
+import logging
+import sqlite3
+import threading
+import time
+
+from engine import Bar, reference_scores, scan, TF
+from market_history import update
+from universe import refresh
+from ticker_stream import Tickers
+
+ROOT = Path(__file__).resolve().parent
+STATE = Path('data/market-v2')
+CACHE = STATE/'candles'
+CONFIG = json.loads((ROOT/'settings.json').read_text())['strategies'][0]
+TICKERS = Tickers()
+LOCK = threading.Lock()
+BOOK = {}
+HEALTH = {}
+READY = ('Ready','Open','Confirmed')
+
+
+def aggregate(bars, stamp):
+    return Bar(stamp,bars[0].o,max(x.h for x in bars),min(x.l for x in bars),bars[-1].c)
+
+
+def analyze(data, now):
+    # The in-progress higher bars may predate the 5m poll. Rebuild them from 5m.
+    current = now//14400*14400
+    five = data['5m']
+    if five[-1].t<now//300*300-300 or five[-1].t>now:
+        raise ValueError('stale 5m')
+    big = {}
+    for frame in ('4h','15m'):
+        step = TF[frame]
+        start = now//step*step
+        closed = [b for b in data[frame] if b.t<start]
+        if not closed or closed[-1].t!=start-step:
+            raise ValueError('history rollover')
+        tail = [b for b in five if b.t>=start]
+        if tail and tail[0].t!=start:
+            raise ValueError('partial candle')
+        big[frame] = closed + ([aggregate(tail,start)] if tail else [])
+    ref = next(b for b in reversed(big['4h']) if b.t==current-14400)
+    ratios = reference_scores(big['4h'])
+    ratio = ratios.get(current)
+    if ratio is None:
+        raise ValueError('ATR warm-up')
+    signals = scan(dict(big,**{'5m':five}),'4h',CONFIG,now)
+    tail = [b for b in five if b.t>=current]
+    active = []
+    for row in signals:
+        if row['status'] not in READY:
+            continue
+        active.append({k:row[k] for k in ('id','start','side','status','levels','ready','expires','signal') if k in row})
+        active[-1]['atr'] = ratios.get(row['start'])
+    active.sort(key=lambda x:(READY.index(x['status']),-x['start']))
+    return dict(asof=now,period=current,lo=ref.l,hi=ref.h,atr=ratio,
+                low=min((x.l for x in tail),default=None),high=max((x.h for x in tail),default=None),
+                active=active)
+
+
+def snapshot(now):
+    ticks,stream=TICKERS.snapshot()
+    with LOCK:
+        book=BOOK.copy()
+        health=HEALTH.copy()
+    rows=[]
+    for sym,item in book.items():
+        row=dict(item,symbol=sym)
+        tick=ticks.get(sym)
+        if tick:
+            row.update(tick=tick[0],price=tick[1])
+        if row.get('period')==now//14400*14400 and not row.get('error'):
+            low,high=row['low'],row['high']
+            if tick and tick[0]>=row['period']:
+                low=min(low,tick[2]) if low is not None else tick[2]
+                high=max(high,tick[3]) if high is not None else tick[3]
+            down=low is not None and low<row['lo']
+            up=high is not None and high>row['hi']
+            row['sweep']='Two-sided' if down and up else 'Low' if down else 'High' if up else 'Inside'
+        rows.append(row)
+    return dict(now=now,stream=stream,health=health,rows=rows)
+
+
+class View(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path=='/':
+            body=(ROOT/'market.html').read_bytes()
+            mime='text/html'
+        elif self.path=='/market.json':
+            body=json.dumps(snapshot(int(time.time())),allow_nan=False,separators=(',',':')).encode()
+            mime='application/json'
+        else:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header('Content-Type',mime+'; charset=utf-8')
+        self.send_header('Content-Length',str(len(body)))
+        self.send_header('Cache-Control','no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self,*args):
+        pass
+
+
+def examine(sym):
+    try:
+        data=update(CACHE,sym)
+        return analyze(data,int(time.time()))
+    except Exception as exc:
+        return dict(error=type(exc).__name__+': '+str(exc)[:80],asof=int(time.time()))
+
+
+def serve():
+    CACHE.mkdir(parents=True,exist_ok=True)
+    listing=STATE/'universe.json'
+    db=sqlite3.connect(STATE/'signals.db')
+    db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
+    db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
+    with LOCK:
+        BOOK.update((s,json.loads(body)) for s,body in db.execute('SELECT * FROM latest'))
+    server=ThreadingHTTPServer(('127.0.0.1',8789),View)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    threading.Thread(target=TICKERS.run,daemon=True).start()
+    inventory=json.loads(listing.read_text()) if listing.exists() else {}
+    next_refresh=0
+    while True:
+        started=int(time.time())
+        if started>=next_refresh:
+            try:
+                inventory=refresh(listing)
+                next_refresh=started+3600
+                with LOCK:
+                    HEALTH.update(discovery_error=None)
+            except Exception as exc:
+                next_refresh=started+300
+                with LOCK:
+                    HEALTH.update(discovery_error=type(exc).__name__)
+                logging.exception('Discovery unavailable')
+        if not inventory:
+            time.sleep(30)
+            continue
+        pairs=set(inventory['symbols'])
+        with LOCK:
+            for sym in set(BOOK)-pairs:
+                del BOOK[sym]
+            for sym in pairs:
+                BOOK.setdefault(sym,{})
+            HEALTH.update(inventory=inventory['asof'],started=started,done=0,
+                          added=len(inventory['added']),removed=len(inventory['removed']))
+        # Prioritize older snapshots. Do not overlap cycles.
+        order=sorted(pairs,key=lambda s:(BOOK[s].get('asof',0),s))
+        failures=0
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futures={pool.submit(examine,s):s for s in order}
+            for i,f in enumerate(as_completed(futures),1):
+                sym=futures[f]
+                row=f.result()
+                failures+=int('error' in row)
+                with LOCK:
+                    BOOK[sym]=row
+                    HEALTH['done']=i
+                db.execute('INSERT OR REPLACE INTO latest VALUES (?,?)',(sym,json.dumps(row)))
+                for sig in row.get('active',[]):
+                    db.execute('INSERT OR IGNORE INTO transitions VALUES (?,?,?,?,?)',
+                               (sym,sig['id'],sig['status'],row['asof'],json.dumps(sig)))
+                if i%25==0:
+                    db.commit()
+        db.commit()
+        finished=int(time.time())
+        with LOCK:
+            HEALTH.update(completed=finished,seconds=finished-started,failures=failures)
+        print('Cycle',len(pairs),'pairs',failures,'unavailable',finished-started,'seconds',TICKERS.snapshot()[1],flush=True)
+        time.sleep(max(2,(started//300+1)*300+5-finished))
+
+
+if __name__=='__main__':
+    serve()

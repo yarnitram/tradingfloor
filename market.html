@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading Floor · Market watch</title>
+<style>
+*{box-sizing:border-box}body{background:#0b121c;color:#e3edf5;font:15px/1.5 system-ui;margin:0}main{max-width:1460px;padding:24px 4%;margin:auto}
+header,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{border-bottom:1px solid #26364a;padding-bottom:20px}strong{font-size:19px}small,#health,footer{color:#9fb2c6}#health{margin-left:auto}b,.up{color:#54dfc1}.down{color:#ffa881}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:22px 0 5px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:20px 0}
+.cards div,input,select{padding:12px;border:1px solid #2a3b52;border-radius:9px;background:#121f30;color:inherit;font:inherit}
+.cards span{display:block;font-size:24px;font-weight:650}input{max-width:190px}.scroll{overflow:auto;max-height:62vh;margin:18px 0}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{padding:11px 12px;border-bottom:1px solid #233247;text-align:right}td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}th{background:#19283a;color:#bcccdc;position:sticky;top:0}tr:hover{background:#132338}footer{font-size:13px}#warn{color:#ffc17a}
+</style>
+<main><header><strong><b>▥</b> Trading Floor</strong><small> MEXC &nbsp; / &nbsp; USDT PERPETUALS &nbsp; / &nbsp; PAPER</small><span id="health">Connecting…</span></header>
+<h1>Market watch</h1><small>4H reference · 15m context · 5m structure &nbsp; / &nbsp; Times in UTC</small>
+<div id="warn" role="status"></div><div class="cards" id="counts"></div>
+<nav><input id="pair" placeholder="Search symbol" aria-label="Search symbol">
+<select id="status" aria-label="State"><option>All pairs</option><option>Active setups</option><option>Ready</option><option>Open</option><option>Confirmed</option><option>One-sided sweep</option><option>Two-sided</option><option>Unavailable</option></select>
+<select id="atr" aria-label="Minimum ATR"><option value="0">ATR off</option><option value="1">≥ 1.0× ATR</option><option value="1.25">≥ 1.25× ATR</option><option value="1.5">≥ 1.5× ATR</option><option value="2">≥ 2× ATR</option></select>
+<small id="shown"></small></nav>
+<div class="scroll"><table><thead><tr><th>Symbol</th><th>Last</th><th>Tick age</th><th>4H low</th><th>4H high</th><th>Range / ATR</th><th>Live sweep</th><th>Scan age</th><th>Paper setups · entry / stop / target</th></tr></thead><tbody id="rows"></tbody></table></div>
+<footer>Live sweeps are provisional. A closed 4H candle must return inside its reference range. The range columns describe the current cycle. Each earlier setup has its own ATR ratio. The ATR filter applies to setups when present, otherwise to the current range. Tick age measures time since the last message for that symbol. Signals use the latest 900 candles per timeframe and are research snapshots, not a permanent trade ledger.</footer></main>
+<script>
+const $=id=>document.getElementById(id), fmt=v=>v==null?'—':Number(v.toPrecision(9)).toString(), ratio=v=>v==null?'—':v.toFixed(2)+'×'
+let model
+function draw(){
+ if(!model)return
+ const {now,stream:s,health:h,rows}=model
+ const live=s.connected&&now-s.last<25
+ $('health').textContent=(live?'● Stream online':'Stream waiting')+' · '+(h.done||0)+' / '+rows.length+' scanned this cycle'
+ $('warn').textContent=[!live?'Ticker updates unavailable. Prices may be stale.':'',h.discovery_error?'Discovery failed. Using cached inventory.':''].filter(Boolean).join(' ')
+ const valid=r=>!!r.sweep&&!r.error&&now-r.asof<600
+ const one=r=>['Low','High'].includes(r.sweep)
+ const active=rows.filter(valid).flatMap(r=>r.active)
+ $('counts').replaceChildren()
+ for(const [name,val] of [['Contracts',rows.length],['Tickers seen',rows.filter(r=>r.tick).length],['Scannable',rows.filter(valid).length],['Single sweeps',rows.filter(r=>valid(r)&&one(r)).length],['Confirmed',active.filter(x=>x.status==='Confirmed').length],['Ready',active.filter(x=>x.status==='Ready').length],['Paper open',active.filter(x=>x.status==='Open').length]]){
+  let el=document.createElement('div');el.innerHTML='<small>'+name+'</small><span>'+val+'</span>';$('counts').append(el)
+ }
+ const state=$('status').value,min=Number($('atr').value),query=$('pair').value.toUpperCase().trim()
+ const filtered=[]
+ for(const r of rows){
+  if(!r.symbol.includes(query))continue
+  const list=valid(r)?r.active.filter(x=>!min||x.atr>=min):[]
+  if(min&&(!valid(r)||(r.active.length?!list.length:r.atr<min)))continue
+  if(state!=='All pairs'&&!(state==='Unavailable'?!valid(r):state==='Active setups'?list.length:state==='One-sided sweep'?valid(r)&&one(r):state==='Two-sided'?valid(r)&&r.sweep===state:list.some(x=>x.status===state)))continue
+  filtered.push({r,list,rank:list.length?['Ready','Open','Confirmed'].indexOf(list[0].status):valid(r)&&one(r)?3:4})
+ }
+ filtered.sort((a,b)=>a.rank-b.rank||a.r.symbol.localeCompare(b.r.symbol))
+ $('shown').textContent=filtered.length+' pairs shown · totals above cover all pairs'
+ const body=document.createDocumentFragment()
+ for(const {r,list} of filtered){
+  const tr=document.createElement('tr')
+  const signal=list.map(x=>[x.status,x.side===1?'Long':'Short',new Date(x.start*1000).toISOString().slice(5,16).replace('T',' '),ratio(x.atr),x.levels?[x.levels.entry,x.levels.sl,x.levels.tp].map(fmt).join(' / '):''].join(' ')).join('  •  ')
+  const note=valid(r)?signal||'—':r.error||'Waiting for fresh candles'
+  for(const value of [r.symbol,fmt(r.price),r.tick?now-r.tick+'s':'—',fmt(r.lo),fmt(r.hi),ratio(r.atr),valid(r)?r.sweep:'—',r.asof?now-r.asof+'s':'—',note]){
+   const td=document.createElement('td');td.textContent=value;tr.append(td)
+  }
+  tr.lastChild.className=!valid(r)?'down':list.length?'up':''
+  body.append(tr)
+ }
+ $('rows').replaceChildren(body)
+}
+for(const id of ['pair','atr','status'])$(id).oninput=draw
+async function poll(){
+ try{let r=await fetch('/market.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error();model=await r.json();draw()}
+ catch(e){$('health').textContent='Disconnected';$('warn').textContent='Dashboard offline. Last values are stale.'}
+ finally{setTimeout(poll,5000)}
+}
+poll()
+</script></html>
