@@ -72,7 +72,7 @@ class Historical(unittest.TestCase):
         import market_monitor as monitor
         snapshot=dict(config=lab.CONFIG,rows=[],start=self.start,end=self.end,used=1,total=1)
         with tempfile.TemporaryDirectory() as tmp, patch.object(monitor,'STATE',Path(tmp)):
-            root=Path(tmp)/'research'
+            root=Path(tmp)/'research-body'
             root.mkdir()
             (root/'recent.json').write_text(json.dumps(snapshot))
             with ThreadingHTTPServer(('127.0.0.1',0),monitor.View) as server:

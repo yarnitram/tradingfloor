@@ -75,8 +75,8 @@ def levels(origin,wick,cfg):
 def hit(b,price,d):
     return b.l<=price if d==1 else b.h>=price
 
-def reference_scores(bars):
-    """Index C1 high-low / previous Wilder ATR(14) by C2 open time."""
+def reference_scores(bars, *, body=False):
+    """Index C1 body or range / prior Wilder ATR(14) by C2 open time."""
     prev=atr=None
     seed=[]
     scores={}
@@ -85,7 +85,7 @@ def reference_scores(bars):
             prev,atr,seed=c,None,[]
             continue
         if atr is not None and atr>0:
-            scores[c.t+14400]=(c.h-c.l)/atr
+            scores[c.t+14400]=(abs(c.c-c.o) if body else c.h-c.l)/atr
         tr=max(c.h,prev.c)-min(c.l,prev.c)
         if atr is None:
             seed.append(tr)

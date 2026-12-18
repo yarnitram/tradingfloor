@@ -1,4 +1,4 @@
-"""Route by stored C1 range / prior ATR. Keep webhook secrets out of delivery rows."""
+"""Route by stored C1 body / prior ATR. Keep webhook secrets out of delivery rows."""
 from hashlib import sha256
 from math import isfinite
 import os

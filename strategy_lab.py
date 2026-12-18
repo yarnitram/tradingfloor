@@ -56,8 +56,8 @@ def compare(db, cohort, query):
 def compare_rows(trades,query):
     custom=parameters(query)
     rows=[(t,net_trade(t)) for t in trades]
-    presets=[('Custom',*custom),('ATR ≥ 1×',1,'any','any'),('ATR ≥ 1.5×',1.5,'any','any'),
-             ('ATR ≥ 2×',2,'any','any'),('4H aligned',0,'4h','any'),
+    presets=[('Custom',*custom),('Body ≥ 1× ATR',1,'any','any'),('Body ≥ 1.5× ATR',1.5,'any','any'),
+             ('Body ≥ 2× ATR',2,'any','any'),('4H aligned',0,'4h','any'),
              ('15m aligned',0,'15m','any'),('Both aligned',0,'both','any'),
              ('15m FVG',0,'any','FVG'),('15m iFVG',0,'any','iFVG')]
     result=[]

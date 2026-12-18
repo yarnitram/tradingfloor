@@ -36,7 +36,7 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <option value="late">BTC + ETH · 30 days</option>
 <option value="recent">Market snapshot · 48h</option>
 </select></label>
-<label>Min. range / ATR <input id="labAtr" type="number" min="0" max="10" step="any" value="1.5" required style="width:82px"></label>
+<label>Min. body / ATR <input id="labAtr" type="number" min="0" max="10" step="any" value="1.5" required style="width:82px"></label>
 <label>Bias <select id="labBias"><option value="any">Any</option><option value="4h">4H aligned</option><option value="15m">15m aligned</option><option value="both">Both aligned</option></select></label>
 <label>15m zones <select id="labZone"><option value="any">Any</option><option>FVG</option><option>iFVG</option><option value="either">FVG or iFVG</option></select></label>
 <button type="submit">Compare</button>
@@ -103,26 +103,26 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <details class="performance">
 <summary>Performance by group · <span id="perfCount">Waiting for data</span></summary>
 <div class="flex" style="margin:12px 0">
-<label>Group by <select id="dimension"><option value="pair">Futures pair</option><option value="atr">4H range / ATR</option><option value="direction">Direction</option><option value="session">Ready session (UTC)</option></select></label>
+<label>Group by <select id="dimension"><option value="pair">Futures pair</option><option value="atr">4H body / ATR</option><option value="direction">Direction</option><option value="session">Ready session (UTC)</option></select></label>
 <input id="pairFilter" type="search" placeholder="Filter pairs" aria-label="Filter performance pairs">
 </div>
 <div style="overflow:auto;max-height:330px">
 <table><thead><tr><th scope="col" id="groupLabel">Group</th><th>Setups</th><th>Closed</th><th>TP</th><th>SL</th><th>Win %</th><th>Gross R</th><th>Avg gross R</th><th>Est. net R</th></tr></thead><tbody id="perfBody"></tbody></table>
 </div>
 <p id="emptyPerf"></p>
-<small>All forward setups · Only TP and SL count as closed · Win % uses TP and SL · Fewer than 30 closed trades marked *<br>Sessions use fixed 8-hour UTC windows at Ready. ATR uses the prior 14 periods. Older setups may lack ATR.</small>
+<small>All forward setups · Only TP and SL count as closed · Win % uses TP and SL · Fewer than 30 closed trades marked *<br>Sessions use fixed 8-hour UTC windows at Ready. C1 body = |close − open|. The denominator is prior 4H Wilder ATR(14). Older setups may lack ATR.</small>
 </details>
 <nav>
 <input id="find" type="search" placeholder="Search symbol" aria-label="Search symbol">
 <select id="status" aria-label="Setup status"><option value="">All states</option><option>Ready</option><option>Open</option><option>Confirmed</option><option>One-sided sweep</option><option>Two-sided</option><option>Inside</option><option>Unavailable</option></select>
 <select id="dir" aria-label="Direction"><option value="">Both directions</option><option value="1">Long</option><option value="-1">Short</option></select>
 <select id="kind" aria-label="Structure"><option value="">All breaks</option><option>CHoCH</option><option>MSS</option></select>
-<select id="atr" aria-label="Minimum ATR"><option value="0">ATR off</option><option value="1">≥ 1× ATR</option><option value="1.25">≥ 1.25× ATR</option><option value="1.5">≥ 1.5× ATR</option><option value="2">≥ 2× ATR</option></select>
-<select id="sort" aria-label="Rank by"><option value="stage">Rank · stage</option><option value="new">Newest setup</option><option value="size">Highest ATR ratio</option><option value="near">Closest to entry</option><option value="symbol">Symbol A–Z</option></select>
+<select id="atr" aria-label="Minimum body / ATR"><option value="0">Body filter off</option><option value="1">≥ 1× ATR</option><option value="1.25">≥ 1.25× ATR</option><option value="1.5">≥ 1.5× ATR</option><option value="2">≥ 2× ATR</option></select>
+<select id="sort" aria-label="Rank by"><option value="stage">Rank · stage</option><option value="new">Newest setup</option><option value="size">Highest body / ATR</option><option value="near">Closest to entry</option><option value="symbol">Symbol A–Z</option></select>
 <button id="reset">Reset</button></nav>
 <div id="workspace">
 <aside><div class="bar flex"><b id="count">Loading pairs…</b><small class="right">Select a row to inspect</small></div>
-<div class="scroll"><table><thead><tr><th>Symbol</th><th>Stage</th><th>Last price</th><th>ATR</th></tr></thead><tbody id="rows"></tbody></table></div></aside>
+<div class="scroll"><table><thead><tr><th>Symbol</th><th>Stage</th><th>Last price</th><th>Body / ATR</th></tr></thead><tbody id="rows"></tbody></table></div></aside>
 <article id="detail">
 <div class="flex"><strong id="title">Choose a pair</strong><span class="right" id="price"></span></div>
 <div id="meta" class="muted"></div>

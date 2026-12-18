@@ -109,7 +109,7 @@ def confirmation(r,data):
     d.text((45,95),ticker,anchor='lt',font=font(size,True),fill=WHITE)
     d.text((48,204),'4H CRT    /    '+side+'    ·    '+r['status'].upper(),fill=WHITE,font=font(26,True))
     if r.get('atr') is not None:
-        d.text((1030,210),f"C1   {r['atr']:.4f}× ATR",anchor='rt',fill=GOLD,font=font(20,True))
+        d.text((1030,210),f"C1 BODY   {r['atr']:.4f}× ATR",anchor='rt',fill=GOLD,font=font(20,True))
     crt_panel(img,r,data['4h'],278)
     note='Waiting for a valid 5m entry setup.' if r['status']=='Confirmed' else 'Entry window expired without a valid setup.'
     d.text((49,697),note,font=font(29,True),fill=WHITE)
@@ -149,7 +149,7 @@ def chart(r,data):
     text(70,274,side+'   /   '+status,20,WHITE,True,316)
     ratio=r.get('atr')
     if ratio is not None:
-        text(1031,274,f'C1 RANGE    {ratio:.2f}× ATR',20,MUTED,True,right=True)
+        text(1031,274,f'C1 BODY    {ratio:.4f}× ATR',20,MUTED,True,right=True)
 
     box(46,332,1034,828,'#101824',BLUE,23)
     text(72,356,'5M   /   EXECUTION',17,MUTED,True)

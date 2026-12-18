@@ -16,6 +16,7 @@ import lifecycle
 import strategy_lab
 import historical_lab
 import discord_routes as routing
+import body_atr
 import urllib.parse
 from contextlib import closing
 from scan_health import history
@@ -58,7 +59,7 @@ def analyze(data, now, collect=False):
             raise ValueError('partial candle')
         big[frame] = closed + ([aggregate(tail,start)] if tail else [])
     ref = next(b for b in reversed(big['4h']) if b.t==current-14400)
-    ratios = reference_scores(big['4h'])
+    ratios = reference_scores(big['4h'],body=True)
     ratio = ratios.get(current)
     if ratio is None:
         raise ValueError('ATR warm-up')
@@ -74,9 +75,9 @@ def analyze(data, now, collect=False):
     if collect:
         result_events = routing.milestones(signals,ratios,now)
         candidates = [dict({k:s[k] for k in ('id','side','levels','ready','expires','range','signal','bias','zones')},
-                           atr=ratios.get(s['start']))
+                           atr=ratios.get(s['start']),atr_basis=body_atr.BASIS)
                       for s in signals if 'levels' in s and s['levels']['entry'] != s['levels']['sl']]
-    result = dict(asof=now,period=current,lo=ref.l,hi=ref.h,atr=ratio,
+    result = dict(asof=now,atr_basis=body_atr.BASIS,period=current,lo=ref.l,hi=ref.h,atr=ratio,
                 low=min((x.l for x in tail),default=None),high=max((x.h for x in tail),default=None),
                 active=active)
     if collect:
@@ -135,7 +136,7 @@ class View(BaseHTTPRequestHandler):
                 query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,
                                             keep_blank_values=True,max_num_fields=4)
                 name,=query.pop('window',[])
-                folder=STATE/'research'
+                folder=STATE/'research-body'
                 if self.path.startswith('/replay.csv?'):
                     sample=historical_lab.read_snapshot(folder,name)
                     body=historical_lab.export(sample,query).encode()
@@ -231,6 +232,7 @@ def serve():
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
     cohort=journal.initialize(db,CONFIG,int(time.time()))
+    body_atr.rescore(db,cohort[0],CACHE)
     routes=routing.routes(cohort[0])
     delivery='Waiting' if routes else 'Off'
     scope=routes.get(routing.DEFAULT,cohort[0]+'/disabled')
@@ -238,7 +240,7 @@ def serve():
         init_delivery(db,bucket)
     with LOCK:
         HEALTH.update(timing=history(db),journal=journal.report(db,cohort,int(time.time())),discord=delivery)
-        BOOK.update((s,json.loads(body)) for s,body in db.execute('SELECT * FROM latest'))
+        BOOK.update((s,body_atr.restore(body)) for s,body in db.execute('SELECT * FROM latest'))
     alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope,routes=routes) if delivery!='Off' else None
     if alerts:
         threading.Thread(target=alerts.run,daemon=True).start()

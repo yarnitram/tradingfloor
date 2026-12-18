@@ -45,7 +45,7 @@ def replay(symbol,data,start,end):
         if bars[-1].t!=end-step or bars[0].t>start-16*step:
             raise ValueError('Insufficient warm-up')
         closed[frame]=bars
-    ratios=reference_scores(closed['4h'])
+    ratios=reference_scores(closed['4h'],body=True)
     rows=[]
     for t in scan(closed,'4h',CONFIG,end):
         if 'levels' not in t or not start<=t['start']<end or t['ready']>=end:
@@ -130,7 +130,7 @@ def export(snapshot,query):
     stream=io.StringIO(newline='')
     writer=csv.writer(stream)
     writer.writerow(['window_start_utc','window_end_utc','symbol','setup','side','ready_utc',
-                     'status','fill_utc','updated_utc','entry','sl','tp','atr_ratio','bias_4h',
+                     'status','fill_utc','updated_utc','entry','sl','tp','body_atr_ratio','bias_4h',
                      'bias_15m','fvg','ifvg','custom_match','counted_custom_close','gross_R','net_R'])
     seen=set()
     for t in snapshot['rows']:
@@ -152,7 +152,7 @@ if __name__=='__main__':
     parser.add_argument('mode',choices=['archive','recent'])
     args=parser.parse_args()
     root=Path('data')
-    folder=root/'market-v2/research'
+    folder=root/'market-v2/research-body'
     folder.mkdir(parents=True,exist_ok=True)
     for key in WINDOWS if args.mode=='archive' else ['recent']:
         snapshot=recent(root/'market-v2',int(time.time())) if key=='recent' else archive(root,key)

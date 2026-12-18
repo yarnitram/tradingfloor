@@ -80,7 +80,7 @@ def line(t):
         direction='LONG' if t['side']==1 else 'SHORT'
         low,high=t['range']
         stamp=datetime.fromtimestamp(t['updated'],PHT).strftime('%d %b %H:%M')
-        ratio=f" · {t['atr']:.4f}× ATR" if t.get('atr') is not None else ''
+        ratio=f" · Body {t['atr']:.4f}× ATR" if t.get('atr') is not None else ''
         note=('Valid CRT close. Waiting for a 5m entry setup.' if status=='Confirmed'
               else 'Entry window closed without a valid setup.')
         link=t.get('_root') or ''
@@ -101,7 +101,7 @@ def line(t):
     if t.get('range'):
         lines.extend(explanation(t)[:-1])
         low,high=t['range']
-        atr=f" · {t['atr']:.2f}× ATR" if t.get('atr') is not None else ''
+        atr=f" · Body {t['atr']:.4f}× ATR" if t.get('atr') is not None else ''
         lines.append(f"📏 CRT {price(low)} – {price(high)}{atr}{sweep}")
     level=retrace(t)
     if level is not None:
