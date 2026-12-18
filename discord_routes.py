@@ -19,6 +19,10 @@ def large(t):
 
 def target(t):
     status=t.get('status')
+    if status in ('Ready','Open'):
+        ratio=t.get('atr')
+        if type(ratio) not in (float,int) or not isfinite(ratio) or ratio<1:
+            return None
     if status in OUTCOMES:
         return RESULTS
     if status in WATCH_STAGES:
@@ -46,6 +50,8 @@ def routes(cohort):
 
 def scope_for(t,scopes):
     key=target(t)
+    if key is None:
+        return None
     if key in (CRT,WATCH):
         key=t['status']
     return scopes.get(key) or scopes.get(DEFAULT)

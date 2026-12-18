@@ -81,6 +81,11 @@ class Alerts:
             for body,root,bucket in rows:
                 self.claimed=bucket
                 t=json.loads(body)
+                if routing.target(t) is None:
+                    self.db.execute("""UPDATE delivery SET state='Suppressed'
+                        WHERE scope=? AND symbol=? AND setup=?""",
+                        (bucket,t['symbol'],t['id']))
+                    continue
                 if not root and len(self.buckets)>1:
                     first=self.db.execute(f"""SELECT root FROM delivery WHERE {self.where}
                         AND symbol=? AND setup=? AND root IS NOT NULL ORDER BY stamp,rowid LIMIT 1""",

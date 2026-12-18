@@ -53,7 +53,7 @@ class Speed(unittest.TestCase):
         publish=MagicMock()
         q=Alerts(publish)
         self.addCleanup(q.db.close)
-        events=[dict(symbol='X',id=i,updated=1000,status='Ready') for i in range(12)]
+        events=[dict(symbol='X',id=i,updated=1000,status='Ready',atr=1) for i in range(12)]
         q.submit(events+[dict(events[0],status='Open'),dict(events[0],id=20,updated=1)])
         digest.assert_not_called()
         q.send(1001)
@@ -68,11 +68,11 @@ class Speed(unittest.TestCase):
     def test_backpressure(self, digest):
         q=Alerts(MagicMock(),limit=1)
         self.addCleanup(q.db.close)
-        q.submit([dict(symbol='X',id=i,updated=100,status='Ready') for i in (1,2)])
+        q.submit([dict(symbol='X',id=i,updated=100,status='Ready',atr=1) for i in (1,2)])
         self.assertEqual(q.dropped,1)
         q.send(110)
         self.assertTrue(q.wake.is_set())
-        q.submit([dict(symbol='X',id=2,updated=140,status='Open')])
+        q.submit([dict(symbol='X',id=2,updated=140,status='Open',atr=1)])
         q.send(175)
         self.assertEqual(digest.call_args.args[0][0]['status'],'Open')
         self.assertFalse(q.pending)

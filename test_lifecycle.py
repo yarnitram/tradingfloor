@@ -17,7 +17,7 @@ class Lifecycle(unittest.TestCase):
         self.db=self.q.db
         self.addCleanup(self.db.close)
         self.t=dict(symbol='GOAT_USDT',id='4h-1200-1',ready=1000,updated=1000,
-                    expires=11000,side=1,status='Ready',levels=dict(entry=10,sl=9,tp=13))
+                    expires=11000,side=1,status='Ready',atr=1,levels=dict(entry=10,sl=9,tp=13))
         self.url='https://discord.com/channels/111/222/333'
 
     def test_stages(self):

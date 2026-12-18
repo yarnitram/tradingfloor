@@ -30,13 +30,28 @@ class Routing(unittest.TestCase):
         for status in route.WATCH_STAGES:
             self.assertEqual(route.target(dict(self.t,status=status,atr=1)),route.WATCH)
         for status in route.STAGES:
-            for value in (1.99999999,None,float('nan')):
-                self.assertEqual(route.target(dict(self.t,atr=value,status=status)),route.DEFAULT)
+            for value in (.99999999,1.99999999,None,float('nan')):
+                expected=None if status in ('Ready','Open') and (value is None or value!=value or value<1) else route.DEFAULT
+                self.assertEqual(route.target(dict(self.t,atr=value,status=status)),expected)
             for value in (2,2.0001,5):
                 self.assertEqual(route.target(dict(self.t,atr=value,status=status)),route.CRT)
         for status in route.OUTCOMES:
             for value in (None,0.2,2,7):
                 self.assertEqual(route.target(dict(self.t,status=status,atr=value)),route.RESULTS)
+
+    def test_legacy_sub_one_entry_is_suppressed_but_result_is_kept(self):
+        low=dict(self.t,atr=.1618)
+        for status in ('Ready','Open'):
+            self.assertIsNone(route.scope_for(dict(low,status=status),self.routes))
+        self.q.submit([low])
+        self.assertEqual(self.q.depth(),0)
+        bucket=self.routes[route.DEFAULT]
+        self.q.db.execute("INSERT INTO delivery VALUES (?,?,?,?,?,?,'Queued',NULL,NULL)",
+                          (bucket,low['symbol'],low['id'],'Open',low['updated'],
+                           __import__('json').dumps(dict(low,status='Open'))))
+        self.assertEqual(self.q.claim(low['updated']+1),[])
+        self.assertEqual(self.q.db.execute('SELECT state FROM delivery').fetchone()[0],'Suppressed')
+        self.assertEqual(route.target(dict(low,status='SL')),route.RESULTS)
 
     def test_reference_then_sweep_are_separate_and_fresh(self):
         ref=Bar(0,100,111,89,105)
