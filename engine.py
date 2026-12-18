@@ -103,6 +103,36 @@ def atr_limit(cfg):
         raise ValueError('Reference ATR requires the 4h profile alone')
     return v
 
+
+def line_confluence(bars, snap, entry, side, width=2):
+    """Confirmed swings on the 4H close line, visible at snap only."""
+    closed=[b for b in bars if b.t+TF['4h']<=snap][-120:]
+    result={'support':None,'resistance':None,'trendline':None}
+    if len(closed)<16: return result
+    highs=[]; lows=[]
+    for i in range(width,len(closed)-width):
+        p=closed[i].c
+        if all(p>closed[j].c for j in range(i-width,i+width+1) if j!=i): highs.append((closed[i].t,p))
+        if all(p<closed[j].c for j in range(i-width,i+width+1) if j!=i): lows.append((closed[i].t,p))
+    tr=[max(b.h,closed[i-1].c)-min(b.l,closed[i-1].c) for i,b in enumerate(closed) if i]
+    atr=sum(tr[:14])/14
+    for value in tr[14:]: atr+=(value-atr)/14
+    if atr<=0: return result
+    support=max((p for _,p in lows if p<=entry),default=None)
+    resistance=min((p for _,p in highs if p>=entry),default=None)
+    if support is not None: result['support']={'price':support,'distance_atr':(entry-support)/atr}
+    if resistance is not None: result['resistance']={'price':resistance,'distance_atr':(resistance-entry)/atr}
+    anchors=lows if side==1 else highs
+    if len(anchors)>=2:
+        (t0,p0),(t1,p1)=anchors[-2:]
+        slope=(p1-p0)/(t1-t0)
+        projected=p1+slope*(snap-t1)
+        result['trendline']={'price':projected,'distance_atr':abs(entry-projected)/atr,
+                             'aligned':slope*side>0,
+                             'supporting':side*(entry-projected)>=0,
+                             'anchors':[[t0,p0],[t1,p1]]}
+    return result
+
 def scan(data,frame,cfg,now):
     mid,small=PROFILES[frame]
     sec=TF[small]
@@ -154,6 +184,8 @@ def scan(data,frame,cfg,now):
             snap=r.get('ready',end)
             r['bias']={k:next((v for t,v in reversed(h) if t<=snap),'Neutral') for k,h in histories.items()}
             r['zones']=gaps([x for x in data[mid] if x.t+TF[mid]<=snap][-60:],d)
+            if 'levels' in r and frame=='4h':
+                r['confluence_4h']=line_confluence(big,snap,lv['entry'],d)
             if 'levels' in r:
                 for x in data[small]:
                     if x.t<ready or x.t>=now: continue

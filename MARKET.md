@@ -96,3 +96,7 @@ Both services honor a new_since file in their own active journal folder containi
 
 CRT confirmation now requires the sweep candle close strictly inside the prior C1 body. The prior high and low remain the sweep boundaries. Equal body edges fail confirmation. This changes setup selection for both services and starts with the deployed release.
 A reference candle whose open equals its close is skipped because it has no body for a body-close confirmation.
+
+## 4H close-line confluence research
+
+Ready setups now record `confluence_4h` for paper analysis. Strict two-bar swing highs and lows use only the 4H closing-price line and require two closed bars to the right. Support is the nearest confirmed swing low at or below entry; resistance is the nearest confirmed swing high at or above entry. A trendline connects the last two confirmed lows for longs or highs for shorts and projects their line to Ready. The stored level and distance in standard 4H ATR units are descriptive, with `aligned` and `supporting` flags for the trendline. Missing history or pivots yields null. Current CRT qualification, entry, Discord routing and trade outcomes do not use these tags. Historical lab replays must be regenerated to contain them; older saved snapshots remain unchanged.

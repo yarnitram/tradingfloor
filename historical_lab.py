@@ -53,7 +53,7 @@ def replay(symbol,data,start,end):
         if t['levels']['entry']==t['levels']['sl']:
             continue
         row={k:t[k] for k in ('id','start','ready','symbol','updated','side','levels','status',
-                              'bias','zones','fill','R') if k in t}
+                              'bias','zones','confluence_4h','fill','R') if k in t}
         row.update(symbol=symbol,atr=ratios.get(t['start']))
         rows.append(row)
     return rows
