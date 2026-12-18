@@ -97,6 +97,6 @@ class Journal(unittest.TestCase):
         send=opener.return_value.open
         send.return_value.__enter__.return_value.status=204
         self.assertEqual(j.digest(events,900,'Waiting'),'Sent')
-        self.assertIn(b'1 updates',send.call_args.args[0].data)
+        self.assertEqual(send.call_args.args[0].data.count(b'4H CRT'),1)
         send.side_effect=ValueError('secret')
         self.assertEqual(j.digest(events,900,'Waiting'),'Failed')

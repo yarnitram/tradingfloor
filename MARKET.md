@@ -71,3 +71,9 @@ Run python historical_lab.py archive from the source checkout with the cached BT
 Run python historical_lab.py recent as the service user from its working directory for a separate frozen 48-hour snapshot ending at the last complete 4H boundary. Current inventory introduces survivorship bias. The job uses existing caches and excludes invalid or incomplete histories. The dashboard shows coverage. This sample can overlap the archives and should not be added to them.
 
 Setups require a sweep starting inside the window and Ready before its end. Open, expired, ambiguous and pending states are excluded from resolved returns. No trades carry across boundaries. The lab applies Phase 16 rules to saved setup tags. The CSV includes all qualifying Ready records before filtering, their custom match flag and counted_custom_close for resolved, deduplicated matches. Sum net_R only for rows where counted_custom_close is True. All returns are estimated risk units before portfolio constraints.
+
+## Portrait Discord alerts
+
+The all-futures sender uses a 1080 × 1350 Trading Floor card with a 5m execution chart, stop and target shading, setup notes and bias at Ready. The 4H CRT and 0.382 entry rules are unchanged. The 0.618 level is a visual reference derived from the original swing and confirmation wick. R:R is gross from stored prices. The last closed 5m candle at the event supplies the displayed close and distance. EMA200 starts with a 200-bar mean, uses subsequent cached closes and is omitted when history is short. Bias alignment, zones and warnings are descriptive only. No external grade or win statistics are imported.
+
+Chart rendering stays on the delivery worker. Batches reserve space for the extra context. Missing cache still permits text delivery. The original BTC/ETH service and its separate renderer are unchanged.

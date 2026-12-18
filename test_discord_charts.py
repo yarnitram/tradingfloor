@@ -25,7 +25,7 @@ class Attachments(unittest.TestCase):
         with patch.object(charts,'load',return_value=self.data):
             png = charts.render(self.event)
         with Image.open(io.BytesIO(png)) as image:
-            self.assertEqual(image.size,(1280,810))
+            self.assertEqual(image.size,(1080,1350))
             self.assertEqual(image.format,'PNG')
             image.verify()
         self.assertLess(len(png),900000)
@@ -34,7 +34,7 @@ class Attachments(unittest.TestCase):
         event = dict(self.event,status='Open')
         for key in ('bias','signal','zones','atr'):
             del event[key]
-        with patch.object(charts,'load',return_value=self.data), patch('chart.chart') as draw:
+        with patch.object(charts,'load',return_value=self.data), patch('signal_card.chart') as draw:
             charts.render(event)
         row, data = draw.call_args.args
         self.assertEqual(data['4h'][-1].t+14400,row['close'])
@@ -74,3 +74,40 @@ class Attachments(unittest.TestCase):
             send.side_effect=urllib.error.HTTPError('mock',429,'slow',{},None)
             self.assertEqual(digest([self.event],self.now,'Waiting'),'Rate limited')
             self.assertEqual(send.call_count,4)
+
+    def test_signal_details(self):
+        import lifecycle
+        from engine import Bar
+        t=dict(self.event,side=1,bias={'4h':'Bearish','15m':'Bullish','5m':'Neutral'},
+               levels=dict(entry=10,sl=9,tp=13),signal=dict(origin=8,wick=12,broken=11,kind='MSS'))
+        self.assertEqual(lifecycle.reward(t),'1 : 3.00')
+        self.assertAlmostEqual(lifecycle.retrace(t),9.528)
+        bars=[Bar(i*300,10,11,9,10) for i in range(201)]
+        self.assertNotIn('EMA200',charts.context(t,bars[:199]))
+        self.assertIn('at 5m EMA200',charts.context(t,bars))
+        message=lifecycle.line(t)
+        self.assertIn('1/3 aligned',message)
+        self.assertIn('Against the 4H',message)
+        self.assertIn('MSS above',message)
+        self.assertNotIn('A+',message)
+        self.assertNotIn('0.618',lifecycle.line(dict(t,signal={})))
+
+    def test_long_and_short_cards(self):
+        for direction in (-1,1):
+            event=dict(self.event,side=direction,levels=dict(entry=105,sl=105-direction,tp=105+3*direction))
+            with patch.object(charts,'load',return_value=self.data.copy()):
+                image=Image.open(io.BytesIO(charts.render(event)))
+                self.assertEqual(image.size,(1080,1350))
+                self.assertEqual(image.getpixel((1,1)),(255,207,71))
+
+    def test_batch_budget(self):
+        from market_alerts import Alerts
+        from lifecycle import line
+        q=Alerts(lambda *args:None)
+        self.addCleanup(q.db.close)
+        q.submit([dict(self.event,symbol='TEST'+str(i)+'_USDT') for i in range(8)])
+        batch=q.claim(self.now)
+        self.assertTrue(0<len(batch)<8)
+        self.assertEqual(len(batch)+q.depth(),8)
+        content='\n\n'.join(line(dict(t,_context='x'*120)) for t in batch)
+        self.assertLess(len(content.encode('utf-16-le'))//2+60,2000)

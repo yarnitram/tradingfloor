@@ -137,12 +137,12 @@ def digest(events, now, last, receipts=None):
     fresh = {(t['symbol'],t['id']):t for t in events if now-600 <= t['updated'] <= now}
     if not fresh:
         return last
-    lines = [f'MEXC · CRT paper · {len(fresh)} updates']
-    items = list(fresh.values())[:10]
-    lines.extend(lifecycle.line(t) for t in items)
+    items = [dict(t) for t in list(fresh.values())[:8]]
     try:
-        payload = json.dumps(dict(content='\n'.join(lines)[:1950],allowed_mentions={'parse':[]})).encode()
         files = market_charts.attachments(items)
+        lines=[lifecycle.line(t) for t in items]
+        lines.append('Trading Floor · MEXC paper trading · Not financial advice.')
+        payload = json.dumps(dict(content='\n\n'.join(lines),allowed_mentions={'parse':[]})).encode()
         body, mime = market_charts.multipart(payload, files) if files else (payload,'application/json')
         def post(data, content_type):
             req = urllib.request.Request(url+'?wait=true',data,{'Content-Type':content_type,'User-Agent':'TradingFloor/1.0'})

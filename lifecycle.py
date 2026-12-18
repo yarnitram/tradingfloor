@@ -36,17 +36,74 @@ def stages(t):
     return rows
 
 
+def price(value):
+    return format(value,'.9g')
+
+
+def reward(t):
+    lv=t['levels']
+    risk=abs(lv['sl']-lv['entry'])
+    return f"1 : {abs(lv['tp']-lv['entry'])/risk:.2f}" if risk else 'N/A'
+
+
+def retrace(t):
+    sig=t.get('signal') or {}
+    if 'origin' in sig and 'wick' in sig:
+        return sig['wick']+.618*(sig['origin']-sig['wick'])
+
+
+def explanation(t):
+    long=t['side']==1
+    lv=t['levels']
+    sig=t.get('signal') or {}
+    bounds=t.get('range')
+    lines=[]
+    if bounds:
+        edge='low' if long else 'high'
+        lines.append(f"The 4H candle swept the {edge} at {price(bounds[0 if long else 1])} and closed inside the range.")
+    if 'broken' in sig:
+        cross='above' if long else 'below'
+        lines.append(f"5m {sig['kind']} {cross} {price(sig['broken'])} confirmed the setup.")
+    else:
+        lines.append('The original structure break was not recorded.')
+    lines.append(f"0.382 entry at {price(lv['entry'])} · Stop at {price(lv['sl'])} · Target at {price(lv['tp'])}")
+    return lines
+
+
 def line(t):
     lv=t['levels']
-    direction='Long' if t['side']==1 else 'Short'
+    direction='LONG' if t['side']==1 else 'SHORT'
     phases=stages(t) if 'ready' in t else [(t['status'],t['updated'])]
     stamp=datetime.fromtimestamp(t['updated'],PHT).strftime('%d %b %H:%M')
     path=' → '.join(s for s,_ in phases)
     result=f" {t['R']:+.2f}R" if 'R' in t else ''
     root=t.get('_root') or ''
     link=f' [First alert]({root})' if LINK.fullmatch(root) else ''
-    return (f"**{t['symbol']} {direction}** {path}{result} · {stamp} PHT{link}\n"
-            f"Entry {lv['entry']} SL {lv['sl']} TP {lv['tp']}")
+    symbol='$'+t['symbol'].removesuffix('_USDT')
+    lines=[f"**{direction} {symbol} · 4H CRT** · {path}{result} · {stamp} PHT{link}",
+           f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · R:R {reward(t)}"]
+    if t.get('range'):
+        lines.extend(explanation(t)[:-1])
+        low,high=t['range']
+        atr=f" · {t['atr']:.2f}× ATR" if t.get('atr') is not None else ''
+        lines.append(f"📏 CRT {price(low)} – {price(high)}{atr}")
+    level=retrace(t)
+    if level is not None:
+        lines.append(f"🔎 0.618 reference {price(level)} · Active entry 0.382")
+    if t.get('_context'):
+        lines.append(t['_context'])
+    bias=t.get('bias') or {}
+    if bias:
+        expected='Bullish' if t['side']==1 else 'Bearish'
+        frames=('4h','15m','5m')
+        count=sum(bias.get(tf)==expected for tf in frames)
+        tags=' · '.join(tf.upper()+' '+bias.get(tf,'N/A') for tf in frames)
+        lines.append(f"🧭 Bias at Ready · {tags} ({count}/3 aligned)")
+        if bias.get('4h') in ('Bullish','Bearish') and bias['4h']!=expected:
+            lines.append('⚠️ Against the 4H bias at confirmation')
+    if isinstance(t.get('zones'),dict):
+        lines.append('15m zones · '+(', '.join(t['zones']) or 'None'))
+    return '\n'.join(lines)
 
 
 def timeline(db, cohort, scope, symbol='', phase='', offset=0):

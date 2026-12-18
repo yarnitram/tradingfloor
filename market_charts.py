@@ -7,8 +7,24 @@ import re
 from market_history import load
 
 
+def context(event,bars):
+    last=bars[-1].c
+    levels=event['levels']
+    risk=abs(levels['sl']-levels['entry'])
+    text=f"5m close {last:.9g}"
+    if risk:
+        text+=f" · {abs(last-levels['entry'])/risk:.2f}R from entry"
+    if len(bars)>=200:
+        ema=sum(b.c for b in bars[:200])/200
+        for b in bars[200:]:
+            ema+=(b.c-ema)*2/201
+        relation='above' if last>ema else 'below' if last<ema else 'at'
+        text+=f" · {relation} 5m EMA200 ({ema:.9g})"
+    return text
+
+
 def render(event, root=Path('data/market-v2/candles')):
-    from chart import chart
+    from signal_card import chart
     symbol = event['symbol']
     if not re.fullmatch(r'[A-Za-z0-9]{1,48}_USDT', symbol):
         raise ValueError('Unsupported symbol')
@@ -23,6 +39,7 @@ def render(event, root=Path('data/market-v2/candles')):
         data[frame] = [b for b in data[frame] if b.t+step <= cutoff]
         if not data[frame] or data[frame][-1].t+step != cutoff//step*step:
             raise ValueError('Missing closed candles')
+    event["_context"]=context(event,data["5m"])
     row = dict(event, exchange='MEXC', name='CRT 4H', frame='4h', mid='15m',
                small='5m', close=close, market_chart=True)
     return chart(row, data)

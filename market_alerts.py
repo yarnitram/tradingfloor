@@ -61,7 +61,7 @@ class Alerts:
 
     def claim(self,now):
         batch=[]
-        budget=1870
+        budget=1800
         with self.db:
             self.dropped+=self.db.execute("""UPDATE delivery SET state='Expired'
                 WHERE scope=? AND state='Queued' AND stamp<?""",(self.scope,now-600)).rowcount
@@ -73,7 +73,7 @@ class Alerts:
                 if root:
                     t['_root']=root
                 if 'levels' in t:
-                    budget-=len(lifecycle.line(t))+1
+                    budget-=len(lifecycle.line(t))+150
                     if budget<0 and batch:
                         break
                 batch.append(t)
