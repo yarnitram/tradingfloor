@@ -5,6 +5,7 @@ After=network-online.target
 
 [Service]
 User=tfmarket
+EnvironmentFile=-/etc/tfmarket-discord.env
 Group=tfmarket
 WorkingDirectory=/var/lib/tfmarket
 ExecStart=/opt/tradingfloor/.market-venv/bin/python -Bu /opt/tradingfloor/market/market_monitor.py

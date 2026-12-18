@@ -1,0 +1,115 @@
+"""Forward paper journal for MEXC 4h. One SQLite writer."""
+import hashlib
+import json
+import os
+import re
+import urllib.request
+
+from engine import hit
+
+
+def initialize(db, cfg, now):
+    key = 'MEXC/4h/' + hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()
+    db.execute('CREATE TABLE IF NOT EXISTS cohorts(k TEXT PRIMARY KEY, started INTEGER)')
+    db.execute('INSERT OR IGNORE INTO cohorts VALUES (?,?)', (key, now))
+    db.execute("""CREATE TABLE IF NOT EXISTS paper(
+        k TEXT, symbol TEXT, setup TEXT, status TEXT, cursor INTEGER,
+        body TEXT, PRIMARY KEY(k,symbol,setup))""")
+    db.execute("CREATE INDEX IF NOT EXISTS paper_recent ON paper(k,json_extract(body,'$.updated') DESC)")
+    db.commit()
+    return key, db.execute('SELECT started FROM cohorts WHERE k=?', (key,)).fetchone()[0]
+
+
+def advance(trade, bars, now):
+    lv, d = trade['levels'], trade['side']
+    for b in bars:
+        if b.t < trade['cursor'] or b.t + 300 > now:
+            continue
+        if b.t != trade['cursor']:
+            trade.update(status='Gap', updated=now)
+            break
+        end = b.t + 300
+        trade['cursor'] = end
+        if trade['status'] == 'Ready':
+            if b.t >= trade['expires']:
+                trade.update(status='Expired', updated=trade['expires'])
+                break
+            if not hit(b, lv['entry'], d):
+                if end >= trade['expires']:
+                    trade.update(status='Expired', updated=end)
+                    break
+                continue
+            trade.update(status='Open', fill=end, updated=end)
+        stop, win = hit(b, lv['sl'], d), hit(b, lv['tp'], -d)
+        if stop or win:
+            if win and (stop or trade['fill'] == end):
+                trade.update(status='Ambiguous', updated=end)
+            else:
+                risk = abs(lv['sl'] - lv['entry'])
+                trade.update(status='SL' if stop else 'TP', updated=end,
+                             R=-1 if stop else abs(lv['tp'] - lv['entry']) / risk)
+            break
+
+
+def record(db, cohort, sym, candidates, bars, now):
+    key, start = cohort
+    events = []
+    for s in candidates:
+        if s['ready'] < start:
+            continue
+        t = dict(s, symbol=sym, status='Ready', cursor=s['ready'], updated=s['ready'])
+        if db.execute('INSERT OR IGNORE INTO paper VALUES (?,?,?,?,?,?)',
+                      (key,sym,s['id'],'Ready',t['cursor'],json.dumps(t))).rowcount:
+            events.append(t)
+    for body, in db.execute("""SELECT body FROM paper WHERE k=? AND symbol=?
+                               AND status IN ('Ready','Open')""", (key,sym)).fetchall():
+        t = json.loads(body)
+        previous = t['status']
+        advance(t,bars,now)
+        db.execute('UPDATE paper SET status=?, cursor=?, body=? WHERE k=? AND symbol=? AND setup=?',
+                   (t['status'],t['cursor'],json.dumps(t),key,sym,t['id']))
+        if t['status'] != previous:
+            events.append(t)
+    return events
+
+
+def report(db, cohort, now):
+    key = cohort[0]
+    counts = dict(db.execute('SELECT status,count(*) FROM paper WHERE k=? GROUP BY status', (key,)))
+    stale, gross = db.execute("""
+        SELECT count(*) FILTER (WHERE status IN ('Ready','Open') AND cursor < ?),
+               total(json_extract(body,'$.R')) FROM paper WHERE k=?""", (now-900,key)).fetchone()
+    recent = [json.loads(row[0]) for row in db.execute("""
+        SELECT body FROM paper WHERE k=? ORDER BY json_extract(body,'$.updated') DESC LIMIT 50""", (key,))]
+    closed = counts.get('TP',0) + counts.get('SL',0)
+    return dict(start=cohort[1], counts=counts, stale=stale, gross=round(gross,2),
+                rate=round(100*counts.get('TP',0)/closed,2) if closed else None,
+                recent=recent)
+
+
+class Direct(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args):
+        return None
+
+
+def digest(events, now, last):
+    url = os.getenv('TFMARKET_DISCORD_WEBHOOK','')
+    if not url:
+        return 'Off'
+    if not re.fullmatch(r'https://discord\.com/api/webhooks/\d+/[\w.-]+',url):
+        return 'Invalid configuration'
+    fresh = {(t['symbol'],t['id']):t for t in events if now-600 <= t['updated'] <= now}
+    if not fresh:
+        return last
+    lines = [f'MEXC · CRT paper · {len(fresh)} updates']
+    for t in list(fresh.values())[:10]:
+        lv = t['levels']
+        direction = 'Long' if t['side']==1 else 'Short'
+        lines.append(f"{t['symbol']} {direction} {t['status']} · Entry {lv['entry']} SL {lv['sl']} TP {lv['tp']}")
+    try:
+        payload = json.dumps(dict(content='\n'.join(lines)[:1950],allowed_mentions={'parse':[]})).encode()
+        req = urllib.request.Request(url,payload,{'Content-Type':'application/json'})
+        with urllib.request.build_opener(Direct()).open(req,timeout=5) as res:
+            return 'Sent' if 200 <= res.status < 300 else 'Failed'
+    except Exception:
+        return 'Failed'

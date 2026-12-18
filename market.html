@@ -16,6 +16,12 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <div id="warn" role="status"></div>
 <div class="flex" style="margin-top:14px"><h1>Market watch</h1><small>MEXC · USDT perpetuals · UTC</small></div>
 <div id="totals"></div>
+<details style="margin:14px 0;padding:12px;border:1px solid #33465a;border-radius:10px">
+<summary style="cursor:pointer;font-weight:600" id="paperTitle">Paper journal · Loading…</summary>
+<p id="paperStats"></p>
+<small id="paperNote"></small>
+<div id="paperRows" style="max-height:300px;overflow:auto;line-height:1.8;font-variant-numeric:tabular-nums"></div>
+</details>
 <nav>
 <input id="find" type="search" placeholder="Search symbol" aria-label="Search symbol">
 <select id="status" aria-label="Setup status"><option value="">All states</option><option>Ready</option><option>Open</option><option>Confirmed</option><option>One-sided sweep</option><option>Two-sided</option><option>Inside</option><option>Unavailable</option></select>

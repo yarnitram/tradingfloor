@@ -1,6 +1,6 @@
 ## Market watch (separate paper research service)
 
-Use Python 3.11+ with requirements-market.txt. Run python market_history.py once to seed a separate cache under data/market-v2, then python market_monitor.py from the same working directory. The seed is optional. Keep one writer per cache. Debian service settings are in tfmarket.service. Use SSH local forwarding to 127.0.0.1:8789. There is no public listener, webhook or order integration.
+Use Python 3.11+ with requirements-market.txt. Run python market_history.py once to seed a separate cache under data/market-v2, then python market_monitor.py from the same working directory. The seed is optional. Keep one writer per cache. Debian service settings are in tfmarket.service. Use SSH local forwarding to 127.0.0.1:8789. There is no public listener or order integration.
 
 Discovery refreshes hourly. It retains the last valid inventory on errors and filters enabled USDT perpetual contracts. One MEXC public ticker stream merges partial updates. Reported sweeps are provisional and brief intrabar moves may only appear after candle reconciliation. The worker refreshes small candles in a paced queue after each five-minute boundary. It rolls closed five-minute bars into the larger frames, with native timeframe history for initialization and gap recovery. Check scan ages and unavailable rows. The server retains 900 bars per timeframe per contract. Newly listed symbols must warm up first.
 
@@ -11,3 +11,9 @@ The dashboard shows each current four-hour reference high and low, its range div
 Select a paired market and choose a specific setup or the current range. The shaded blue and amber intervals represent the reference and sweep candles. Setup centers the selected event, Latest jumps to the right edge. OHLC comes from the cached bars and the quoted ticker is separate. Stage ranking puts Ready before Open and Confirmed. Entry distance uses the absolute relative price gap for Ready setups with ticks less than a minute old. No profitability score is implied.
 
 Alerts start off. Enabling them watches the full market for new setup states while connected. Desktop alerts require browser permission. In-tab history keeps up to 30 recent changes. Alerts are best effort, reset on reload, and do not backfill long disconnections. Access the mobile layout through a private SSH tunnel on the viewing device. Do not expose the unauthenticated listener publicly.
+
+## Phase 7 forward paper journal
+
+Expand Paper journal under the contract totals. Each strategy configuration starts a separate MEXC 4H cohort in signals.db. Only signals with Ready time at or after cohort creation qualify. The first observed levels are frozen. One record per symbol and setup survives restarts and replay rollover. Results use closed five-minute bars, so chart states can lead the journal. Missing bars produce Gap. Open or pending records over 15 minutes behind are flagged stale, including delistings. Same-bar entry and target, or stop and target, are ambiguous. Win rate counts only TP and SL. Gross R excludes fees, slippage and funding. No orders are placed.
+
+Discord is optional and independent of the original scanner. With permission, configure TFMARKET_DISCORD_WEBHOOK in a root-only /etc/tfmarket-discord.env on the VPS and restart tfmarket. Never commit the URL. One best-effort digest per cycle summarizes the latest state per changed setup from the last ten minutes, showing up to ten details. Delivery failures appear on the dashboard and are not retried. Remove the variable and restart to disable.

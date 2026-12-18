@@ -6,10 +6,12 @@ import json
 import gzip
 import re
 import logging
+import os
 import sqlite3
 import threading
 import time
 
+import paper_journal as journal
 from engine import Bar, reference_scores, scan, TF
 from market_history import update, load
 from universe import refresh
@@ -30,7 +32,7 @@ def aggregate(bars, stamp):
     return Bar(stamp,bars[0].o,max(x.h for x in bars),min(x.l for x in bars),bars[-1].c)
 
 
-def analyze(data, now):
+def analyze(data, now, collect=False):
     # The in-progress higher bars may predate the 5m poll. Rebuild them from 5m.
     current = now//14400*14400
     five = data['5m']
@@ -61,9 +63,13 @@ def analyze(data, now):
         active.append({k:row[k] for k in ('id','start','side','status','levels','ready','expires','signal','range','bias','zones','fill') if k in row})
         active[-1]['atr'] = ratios.get(row['start'])
     active.sort(key=lambda x:(READY.index(x['status']),-x['start']))
-    return dict(asof=now,period=current,lo=ref.l,hi=ref.h,atr=ratio,
+    if collect:
+        candidates = [{k:s[k] for k in ('id','side','levels','ready','expires','range')}
+                      for s in signals if 'levels' in s and s['levels']['entry'] != s['levels']['sl']]
+    result = dict(asof=now,period=current,lo=ref.l,hi=ref.h,atr=ratio,
                 low=min((x.l for x in tail),default=None),high=max((x.h for x in tail),default=None),
                 active=active)
+    return (result,candidates,five) if collect else result
 
 
 def snapshot(now):
@@ -141,9 +147,9 @@ class View(BaseHTTPRequestHandler):
 def examine(sym):
     try:
         data=update(CACHE,sym)
-        return analyze(data,int(time.time()))
+        return analyze(data,int(time.time()),True)
     except Exception as exc:
-        return dict(error=type(exc).__name__+': '+str(exc)[:80],asof=int(time.time()))
+        return dict(error=type(exc).__name__+': '+str(exc)[:80],asof=int(time.time())), [], []
 
 
 def serve():
@@ -152,7 +158,10 @@ def serve():
     db=sqlite3.connect(STATE/'signals.db')
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
+    cohort=journal.initialize(db,CONFIG,int(time.time()))
+    delivery='Waiting' if os.getenv('TFMARKET_DISCORD_WEBHOOK') else 'Off'
     with LOCK:
+        HEALTH.update(journal=journal.report(db,cohort,int(time.time())),discord=delivery)
         BOOK.update((s,json.loads(body)) for s,body in db.execute('SELECT * FROM latest'))
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
     threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -186,11 +195,14 @@ def serve():
         # Prioritize older snapshots. Do not overlap cycles.
         order=sorted(pairs,key=lambda s:(BOOK[s].get('asof',0),s))
         failures=0
+        events=[]
         with ThreadPoolExecutor(max_workers=6) as pool:
             futures={pool.submit(examine,s):s for s in order}
             for i,f in enumerate(as_completed(futures),1):
                 sym=futures[f]
-                row=f.result()
+                row,candidates,bars=f.result()
+                if bars:
+                    events.extend(journal.record(db,cohort,sym,candidates,bars,row['asof']))
                 failures+=int('error' in row)
                 with LOCK:
                     BOOK[sym]=row
@@ -202,9 +214,11 @@ def serve():
                 if i%25==0:
                     db.commit()
         db.commit()
+        delivery=journal.digest(events,int(time.time()),delivery)
+        stats=journal.report(db,cohort,int(time.time()))
         finished=int(time.time())
         with LOCK:
-            HEALTH.update(completed=finished,seconds=finished-started,failures=failures)
+            HEALTH.update(journal=stats,discord=delivery,completed=finished,seconds=finished-started,failures=failures)
         print('Cycle',len(pairs),'pairs',failures,'unavailable',finished-started,'seconds',TICKERS.snapshot()[1],flush=True)
         time.sleep(max(2,(started//300+1)*300+5-finished))
 

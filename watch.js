@@ -240,6 +240,22 @@ function transitions(rows){
  while($('log').children.length>30)$('log').lastChild.remove()
  if('Notification' in window&&Notification.permission==='granted')try{new Notification('Trading Floor · Paper',{body:message,tag:'crt-watch'})}catch{}
 }
+let lastJournal=''
+function showJournal({journal:j,discord,completed}){
+ if(!j||lastJournal===completed)return
+ lastJournal=completed
+ const c=j.counts,w=c.TP||0,l=c.SL||0
+ $('paperTitle').textContent='Paper journal · '+(w+l)+' resolved · '+(j.rate==null?'Win rate pending':j.rate+'% wins')+' · '+j.gross+'R gross'
+ $('paperStats').textContent=['Ready','Open','TP','SL','Expired','Ambiguous','Gap'].map(k=>k+' '+(c[k]||0)).join(' · ')+' · Stale '+j.stale+' · Discord '+discord
+ $('paperNote').textContent='All pairs since '+date(j.start)+' UTC · TP ÷ (TP + SL) · Before costs · Latest 50 updates'
+ const list=$('paperRows')
+ list.replaceChildren()
+ if(!j.recent.length)list.textContent='Waiting for the first new Ready setup.'
+ for(const t of j.recent){
+  const v=t.levels
+  cell(list,'div',[date(t.updated),t.symbol,side(t.side),t.status,'Entry '+fmt(v.entry),'SL '+fmt(v.sl),'TP '+fmt(v.tp),t.R==null?'':fmt(t.R)+'R'].filter(Boolean).join(' · '),t.status==='TP'?'up':t.status==='SL'?'down':'')
+ }
+}
 async function poll(){
  try{
   const res=await fetch('/market.json',{cache:'no-store',signal:AbortSignal.timeout(12000)})
@@ -254,6 +270,7 @@ async function poll(){
    const el=cell($('totals'),'div','');cell(el,'small',label);cell(el,'b',count,label==='Ready'?'up':'')
   }
   if(lastPoll&&now-lastPoll>30)primed=false
+  showJournal(health)
   lastPoll=now;transitions(good);updateList()
  }catch(e){$('health').textContent='Disconnected';$('warn').textContent='Snapshot unavailable. Displayed values are stale.';console.error(e)}
  finally{setTimeout(poll,5000)}
