@@ -22,10 +22,11 @@ class RangeTests(unittest.TestCase):
         data['4h']=[Bar(first.t-i*14400,105,106,104,105) for i in range(25,0,-1)]+data['4h']
         cfg=dict(profiles=['4h'],hours=24,entry=.382,sl=1.05,tp=-2)
         base=scan(data,'4h',cfg,now)
-        scores=reference_scores(data['4h'])
+        scores=reference_scores(data['4h'],body=True)
         threshold=scores[1767225600]
-        self.assertTrue(any(r['start']==1767225600 for r in base))
+        self.assertEqual(base,[r for r in scan(data,'4h',dict(cfg,min_reference_atr=0),now)
+                               if scores.get(r['start'],0)>=1])
         for k in [0,1,1.25,1.5,2,threshold,threshold+1e-6]:
             got=scan(data,'4h',dict(cfg,min_reference_atr=k),now)
-            self.assertEqual(got,[r for r in base if scores.get(r['start'],0)>=k])
+            self.assertEqual(got,[r for r in base if scores.get(r['start'],0)>=max(1,k)])
 if __name__=='__main__':unittest.main()

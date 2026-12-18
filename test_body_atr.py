@@ -5,7 +5,7 @@ from unittest.mock import patch
 from pathlib import Path
 import body_atr
 import discord_routes
-from engine import Bar,reference_scores
+from engine import Bar,reference_scores,scan
 from paper_journal import initialize
 
 
@@ -24,6 +24,18 @@ class Bodies(unittest.TestCase):
     def test_prior_only(self):
         bars=self.bars+[Bar(15*14400,100,104,98,104),Bar(16*14400,100,1000,1,555)]
         self.assertEqual(reference_scores(bars,body=True)[16*14400],2)
+
+    def test_live_scan_rejects_wick_only_and_accepts_one_atr_body(self):
+        cfg=dict(profiles=['4h'],hours=24,entry=.382,sl=1.05,tp=-2,min_reference_atr=1)
+        start=16*14400
+        sweep=Bar(start,100,131,99,101)
+        for close,expected in [(101,0),(102,1)]:
+            ref=Bar(15*14400,100,130,70,close)
+            data={'4h':self.bars+[ref,Bar(start,close,131,99,101)],
+                  '15m':[],'5m':[sweep]}
+            got=scan(data,'4h',cfg,start+300)
+            self.assertEqual(len(got),expected)
+            if got:self.assertEqual(got[0]['status'],'Potential')
 
     @patch('body_atr.load')
     def test_existing_trade(self,load):

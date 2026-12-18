@@ -60,8 +60,9 @@ def demo():
     anchor=1767225600
     rows=[]
     last=105
-    for i in range(-192,80):
+    for i in range(-912,80):
         c=105+2*math.sin(i*.37)
+        if i==-49: c=110
         if 0<=i<48: c=104+1.45*math.sin(i*.41)
         if 18<=i<=34: c=103-3.8*math.sin((i-18)*math.pi/16)
         if i>=48: c=107.8+0.24*(i-48)

@@ -98,6 +98,7 @@ Both services honor a new_since file in their own active journal folder containi
 
 CRT confirmation now requires the sweep candle close strictly inside the prior C1 body. The prior high and low remain the sweep boundaries. Equal body edges fail confirmation. This changes setup selection for both services and starts with the deployed release.
 A reference candle whose open equals its close is skipped because it has no body for a body-close confirmation.
+Every 4H CRT reference now requires an absolute C1 close-to-open body of at least 1× the prior completed 4H Wilder ATR(14), before rounding. The scanner rejects smaller references before a sweep can become a setup. A larger configured `min_reference_atr` still raises the floor. Existing paper positions continue to be tracked in the same cohort; the gate applies to new references. Regenerate historical snapshots before using them to estimate this rule's performance.
 
 ## 4H close-line confluence research
 

@@ -14,7 +14,7 @@ import historical_lab as lab
 class Historical(unittest.TestCase):
     def setUp(self):
         data,_=demo()
-        self.start=data['4h'][4].t
+        self.start=1767225600
         self.end=self.start+28800
         bars=data['5m']
         self.five=[Bar(bars[0].t-i*300,105,106,104,105) for i in range(768,0,-1)]+bars

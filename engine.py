@@ -137,8 +137,8 @@ def scan(data,frame,cfg,now):
     mid,small=PROFILES[frame]
     sec=TF[small]
     big=data[frame]
-    minimum=atr_limit(cfg)
-    scores=reference_scores(big) if minimum else {}
+    minimum=max(1.0,atr_limit(cfg)) if frame=='4h' else atr_limit(cfg)
+    scores=reference_scores(big,body=True) if minimum else {}
     bars=[x for x in data[small] if x.t+sec<=now]
     changes,small_history=structure(bars,sec)
     histories={k:small_history if k==small else structure(
