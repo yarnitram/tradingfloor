@@ -53,6 +53,23 @@ class Attachments(unittest.TestCase):
         with self.assertRaises(ValueError):
             charts.render(dict(self.event,symbol='../DEMO_USDT'))
 
+    def test_swept_card_uses_only_closed_five_minute_bars(self):
+        from engine import Bar
+        event=dict(symbol='DEMO_USDT',id='4h-14400--1',side=-1,status='Swept',
+                   updated=15000,range=[89,111],body=[100,105],atr=1.2,_return=103)
+        data={'4h':[Bar(0,100,111,89,105)],
+              '5m':[Bar(14400,105,112,104,108),Bar(14700,108,110,102,103)]}
+        with patch.object(charts,'load',return_value=data):
+            png=charts.render(event)
+        with Image.open(io.BytesIO(png)) as image:
+            self.assertEqual(image.size,(1080,864))
+            image.verify()
+        self.assertEqual(event['_sweep'],112)
+        with patch.object(charts,'load',return_value=data):
+            files=charts.attachments([event])
+        self.assertEqual(len(files),1)
+        self.assertTrue(files[0][1].startswith(b'\x89PNG'))
+
     def test_multiple(self):
         body, mime = charts.multipart(b'{}',[('first.png',b'one'),('second.png',b'two')])
         msg = BytesParser(policy=policy.default).parsebytes(('Content-Type: '+mime+'\r\n\r\n').encode()+body)

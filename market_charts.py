@@ -34,6 +34,19 @@ def render(event, root=Path('data/market-v2/candles')):
         raise ValueError('Unsupported setup')
     close = int(match[1]) + 14400
     data = load(root / (symbol+'.z'))
+    if event.get('status') == 'Swept':
+        start=close-14400
+        closed=[b for b in data['4h'] if b.t+14400<=start]
+        part=[b for b in data['5m'] if start<=b.t<event['updated']]
+        if (not closed or closed[-1].t+14400!=start or not part or
+                part[0].t!=start or part[-1].t+300!=event['updated'] or
+                any(b.t+300!=part[i+1].t for i,b in enumerate(part[:-1]))):
+            raise ValueError('Missing closed sweep candles')
+        c2=Bar(start,part[0].o,max(b.h for b in part),min(b.l for b in part),part[-1].c)
+        event['_sweep']=c2.l if event['side']==1 else c2.h
+        event['_partial_4h']=start
+        row=dict(event,exchange='MEXC',name='CRT 4H',frame='4h',close=close,market_chart=True)
+        return chart(row,{'4h':closed+[c2]})
     # Exclude forming candles even if the setup is Open.
     frames=[('4h',14400)]
     if 'levels' in event:
@@ -67,7 +80,7 @@ def render(event, root=Path('data/market-v2/candles')):
 def attachments(events):
     files = []
     for i, event in enumerate(events):
-        if event.get('status') in ('Gap','Reference','Swept') or not event.get('range'):
+        if event.get('status') in ('Gap','Reference') or not event.get('range'):
             continue
         try:
             png = render(event)

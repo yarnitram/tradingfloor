@@ -55,7 +55,7 @@ class Routing(unittest.TestCase):
 
     def test_reference_then_sweep_are_separate_and_fresh(self):
         ref=Bar(0,100,111,89,105)
-        five=[Bar(14400,105,112,104,108)]
+        five=[Bar(14400,105,112,101,103)]
         signal=dict(id='4h-14400--1',side=-1,start=14400,range=[89,111],
                     events=[['Potential',14700]])
         out=route.watch_events(ref,14400,1.25,[signal],five,14700)
@@ -63,9 +63,31 @@ class Routing(unittest.TestCase):
         self.assertEqual([route.scope_for(e,self.routes) for e in out],
                          [self.routes['Reference'],self.routes['Swept']])
         self.assertEqual(out[1]['_sweep'],112)
+        self.assertEqual(out[1]['_return'],103)
+        self.assertEqual(out[1]['body'],[100,105])
         self.assertEqual(route.watch_events(ref,14400,.99,[signal],five,14700),[])
         self.assertEqual(route.watch_events(ref,14400,1.25,[signal],five,15301),[])
         self.assertEqual(route.watch_events(ref,14400,1.25,[signal],five,14700,15000),[])
+
+    def test_sweep_waits_for_closed_return_into_body(self):
+        ref=Bar(0,100,111,89,105)
+        signal=dict(id='4h-14400--1',side=-1,start=14400,range=[89,111],
+                    events=[['Potential',14700]])
+        outside=[Bar(14400,105,112,104,108)]
+        self.assertEqual([e['status'] for e in route.watch_events(
+            ref,14400,1.2,[signal],outside,14700)],['Reference'])
+        edge=Bar(14700,108,110,102,105)
+        self.assertNotIn('Swept',[e['status'] for e in route.watch_events(
+            ref,14400,1.2,[signal],outside+[edge],15000)])
+        returned=Bar(14700,108,110,102,103)
+        self.assertNotIn('Swept',[e['status'] for e in route.watch_events(
+            ref,14400,1.2,[signal],outside+[returned],14999)])
+        events=route.watch_events(ref,14400,1.2,[signal],outside+[returned],15000)
+        self.assertEqual(events[-1]['status'],'Swept')
+        self.assertEqual(events[-1]['updated'],15000)
+        self.assertEqual(events[-1]['_sweep'],112)
+        self.assertEqual(events[-1]['_return'],103)
+        self.assertEqual(route.watch_events(ref,14400,1.2,[signal],outside+[returned],15601),[])
 
     @patch('urllib.request.build_opener')
     def test_watch_stages_use_new_destination(self,opener):
@@ -76,7 +98,7 @@ class Routing(unittest.TestCase):
         signal=dict(id='4h-14400--1',side=-1,start=14400,range=[89,111],
                     events=[['Potential',14700]])
         events=[dict(e,symbol='DEMO_USDT') for e in route.watch_events(
-            ref,14400,1.25,[signal],[Bar(14400,105,112,104,108)],14700)]
+            ref,14400,1.25,[signal],[Bar(14400,105,112,101,103)],14700)]
         self.q.submit(events)
         with patch('market_charts.attachments',return_value=[]):
             for _ in events:

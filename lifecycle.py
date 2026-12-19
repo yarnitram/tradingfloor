@@ -82,13 +82,15 @@ def line(t):
         stamp=datetime.fromtimestamp(t['updated'],PHT).strftime('%d %b %H:%M')
         ratio=f" · Body {t['atr']:.4f}× ATR" if t.get('atr') is not None else ''
         note=('Closed 4H reference; watching the next candle for a range sweep.' if status=='Reference'
-              else 'Range swept; waiting for C2 to close inside the reference body.' if status=='Swept'
+              else 'Range swept and a closed 5m candle returned inside the C1 body; C2 is still forming.' if status=='Swept'
               else 'Valid CRT close. Waiting for a 5m entry setup.' if status=='Confirmed'
               else 'Entry window closed without a valid setup.')
         link=t.get('_root') or ''
         ref=f' [First alert]({link})' if LINK.fullmatch(link) else ''
+        body=(f" · C1 body {price(t['body'][0])} – {price(t['body'][1])}"
+              f" · Return close {price(t['_return'])}" if status=='Swept' and 'body' in t else '')
         return (f"**{direction} $"+symbol+f" · 4H CRT** · {status} · {stamp} PHT{ref}\n"
-                f"Range {price(low)} – {price(high)}{ratio}{sweep} · {note}")
+                f"Range {price(low)} – {price(high)}{ratio}{sweep}{body} · {note}")
     lv=t['levels']
     direction='LONG' if t['side']==1 else 'SHORT'
     phases=stages(t) if 'ready' in t else [(t['status'],t['updated'])]

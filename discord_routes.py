@@ -58,23 +58,27 @@ def scope_for(t,scopes):
 
 
 def watch_events(ref,current,ratio,signals,five,now,since=0):
-    """Reference close and first sweep, each emitted only near its event time."""
+    """Reference close and first closed 5m return into C1 body after a sweep."""
     pending=[]
     if current<since or ratio is None or not isfinite(ratio) or ratio<1 or ref.o==ref.c:
         return pending
     if current>=since and now-600<=current<=now:
         pending.append(dict(id=f'4h-{current}-0',side=0,range=[ref.l,ref.h],atr=ratio,
                             status='Reference',updated=current))
-    by_end={b.t+300:b for b in five}
+    body_low,body_high=sorted((ref.o,ref.c))
     for s in signals:
         swept=dict(s['events']).get('Potential')
-        if swept is None or s['start']!=current or not now-600<=swept<=now:
+        if swept is None or s['start']!=current:
             continue
-        bar=by_end.get(swept)
-        price=(bar.l if s['side']==1 else bar.h) if bar else None
+        c2=[b for b in five if current<=b.t<current+14400 and b.t+300<=now]
+        returned=next((b for b in c2 if b.t+300>=swept and body_low<b.c<body_high),None)
+        if returned is None or not now-600<=returned.t+300<=now:
+            continue
+        through=[b for b in c2 if b.t<=returned.t]
+        price=(min(b.l for b in through) if s['side']==1 else max(b.h for b in through))
         event=dict(id=s['id'],side=s['side'],range=s['range'],atr=ratio,
-                   status='Swept',updated=swept)
-        if price is not None: event['_sweep']=price
+                   status='Swept',updated=returned.t+300,body=[body_low,body_high],
+                   _sweep=price,_return=returned.c)
         pending.append(event)
     return pending
 

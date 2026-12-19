@@ -70,6 +70,11 @@ def crt_panel(img,r,bars,y):
     for j in range(5):
         yy=top+j*(bottom-top)/4
         d.line((left,yy,right,yy),fill=STROKE)
+    if r['status']=='Swept' and r.get('body'):
+        body_low,body_high=r['body']
+        d.rectangle((left,Y(body_high),right,Y(body_low)),fill='#17333c')
+        for p in (body_low,body_high):
+            d.line((left,Y(p),right,Y(p)),fill=GREEN,width=2)
     for t,name,color,ink in ((start-14400,'C1','#17333c',MUTED),
                              (start,'C2','#2b3028',GOLD),
                              (r.get('_partial_4h'),'LIVE','#143a35',GREEN)):
@@ -101,8 +106,9 @@ def crt_panel(img,r,bars,y):
         d.line((right,actual,right+12,actual,right+44,at,right+57,at),fill=c,width=2)
         label(766,at-y-20,name,c,16)
         label(766,at-y+3,price(p),WHITE,23,maxwidth=244)
-    when=datetime.fromtimestamp(c2.t+14400,PHT)
-    label(74,322,when.strftime('CRT close   %d %b   %H:%M PHT'),MUTED,16,False,470)
+    when=datetime.fromtimestamp(r['updated'] if r['status']=='Swept' else c2.t+14400,PHT)
+    stamp='Return close' if r['status']=='Swept' else 'CRT close'
+    label(74,322,when.strftime(stamp+'   %d %b   %H:%M PHT'),MUTED,16,False,470)
 
 
 def confirmation(r,data):
@@ -122,9 +128,12 @@ def confirmation(r,data):
     if r.get('atr') is not None:
         d.text((1030,210),f"C1 BODY   {r['atr']:.4f}× ATR",anchor='rt',fill=GOLD,font=font(20,True))
     crt_panel(img,r,data['4h'],278)
-    note='Waiting for a valid 5m entry setup.' if r['status']=='Confirmed' else 'Entry window expired without a valid setup.'
+    note=('C2 swept and a closed 5m candle returned inside the C1 body.' if r['status']=='Swept'
+          else 'Waiting for a valid 5m entry setup.' if r['status']=='Confirmed'
+          else 'Entry window expired without a valid setup.')
     d.text((49,697),note,font=font(29,True),fill=WHITE)
-    d.text((49,797),'PAPER TRADING    /    NO ENTRY LEVELS',font=font(17,True),fill=GREEN)
+    footer='PROVISIONAL C2    /    NO ENTRY LEVELS' if r['status']=='Swept' else 'PAPER TRADING    /    NO ENTRY LEVELS'
+    d.text((49,797),footer,font=font(17,True),fill=GREEN)
     buf=BytesIO()
     img.save(buf,'PNG',compress_level=3)
     return buf.getvalue()
