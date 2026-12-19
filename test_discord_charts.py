@@ -39,9 +39,9 @@ class Attachments(unittest.TestCase):
         with patch.object(charts,'load',return_value=self.data), patch('signal_card.chart') as draw:
             charts.render(event)
         row, data = draw.call_args.args
-        self.assertEqual(row['_partial_4h'],row['close'])
-        self.assertEqual(data['4h'][-1].t,row['close'])
-        live=[b for b in data['5m'] if row['close']<=b.t<self.now]
+        self.assertEqual(row['_partial_4h'],row['close']+14400)
+        self.assertEqual(data['4h'][-1].t,row['_partial_4h'])
+        live=[b for b in data['5m'] if row['_partial_4h']<=b.t<self.now]
         self.assertEqual(data['4h'][-1].c,live[-1].c)
         self.assertEqual(data['4h'][-1].h,max(b.h for b in live))
         self.assertEqual(data['5m'][-1].t+300,self.now)
@@ -69,6 +69,16 @@ class Attachments(unittest.TestCase):
             files=charts.attachments([event])
         self.assertEqual(len(files),1)
         self.assertTrue(files[0][1].startswith(b'\x89PNG'))
+
+    def test_confirmed_card_contains_closed_c3(self):
+        event=dict(symbol='DEMO_USDT',id=self.event['id'],side=self.event['side'],
+                   status='Confirmed',updated=self.event['validated'],
+                   range=self.event['range'],atr=2)
+        with patch.object(charts,'load',return_value=self.data), patch('signal_card.chart') as draw:
+            charts.render(event)
+        _,frames=draw.call_args.args
+        self.assertEqual(frames['4h'][-1].t,self.event['close'])
+        self.assertEqual(frames['4h'][-1].t+14400,event['updated'])
 
     def test_multiple(self):
         body, mime = charts.multipart(b'{}',[('first.png',b'one'),('second.png',b'two')])

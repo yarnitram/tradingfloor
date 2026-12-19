@@ -60,14 +60,16 @@ def demo():
     anchor=1767225600
     rows=[]
     last=105
-    for i in range(-912,80):
-        c=105+2*math.sin(i*.37)
-        if i==-49: c=110
-        if 0<=i<48: c=104+1.45*math.sin(i*.41)
-        if 18<=i<=34: c=103-3.8*math.sin((i-18)*math.pi/16)
-        if i>=48: c=107.8+0.24*(i-48)
-        if 56<=i<=62: c=108.5-(i-56)*.95
-        if i>62: c=102.8+(i-62)*1.65
+    for i in range(-912,128):
+        j=i if i<48 else i-48
+        c=105+2*math.sin(j*.37)
+        if j==-49: c=110
+        if 0<=j<48: c=104+1.45*math.sin(j*.41)
+        if 18<=j<=34: c=103-3.8*math.sin((j-18)*math.pi/16)
+        if 48<=i<96: c=104.8+0.25*math.sin((i-48)*.23)
+        if i>=96: c=107.8+0.24*(j-48)
+        if 56<=j<=62 and i>=96: c=108.5-(j-56)*.35
+        if j>62 and i>=96: c=106.4+(j-62)*1.65
         rows.append(Bar(anchor+i*300,last,max(c,last)+.19+.02*math.sin(i),min(c,last)-.19-.02*math.cos(i),c))
         last=c
     def group(n):

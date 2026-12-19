@@ -53,8 +53,7 @@ def render(event, root=Path('data/market-v2/candles')):
         frames.extend([('15m',900),('5m',300)])
     for frame, step in frames:
         cutoff = (max(close,event['updated']//14400*14400)
-                  if frame == '4h' and 'levels' in event else
-                  close if frame == '4h' else event['updated'])
+                  if frame == '4h' else event['updated'])
         data[frame] = [b for b in data[frame] if b.t+step <= cutoff]
         if not data[frame] or data[frame][-1].t+step != cutoff//step*step:
             raise ValueError('Missing closed candles')

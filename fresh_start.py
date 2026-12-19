@@ -12,6 +12,6 @@ def cutoff(folder):
 
 
 def eligible(row,since):
-    # A C2 which closes after a reset can qualify. Never import a prior
+    # A C2 which closes after a reset can qualify once C3 validates it. Never import a prior
     # confirmation just because a later replay produced a new status.
     return not since or (row['close']>=since and row['updated']>=since)

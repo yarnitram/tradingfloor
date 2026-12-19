@@ -77,6 +77,7 @@ def crt_panel(img,r,bars,y):
             d.line((left,Y(p),right,Y(p)),fill=GREEN,width=2)
     for t,name,color,ink in ((start-14400,'C1','#17333c',MUTED),
                              (start,'C2','#2b3028',GOLD),
+                             (start+14400,'C3','#17333c',GREEN),
                              (r.get('_partial_4h'),'LIVE','#143a35',GREEN)):
         j=next((i for i,b in enumerate(candles) if b.t==t),None)
         if j is None: continue
@@ -106,8 +107,8 @@ def crt_panel(img,r,bars,y):
         d.line((right,actual,right+12,actual,right+44,at,right+57,at),fill=c,width=2)
         label(766,at-y-20,name,c,16)
         label(766,at-y+3,price(p),WHITE,23,maxwidth=244)
-    when=datetime.fromtimestamp(r['updated'] if r['status']=='Swept' else c2.t+14400,PHT)
-    stamp='Return close' if r['status']=='Swept' else 'CRT close'
+    when=datetime.fromtimestamp(r['updated'] if r['status']=='Swept' else c2.t+28800,PHT)
+    stamp='Return close' if r['status']=='Swept' else 'C3 close'
     label(74,322,when.strftime(stamp+'   %d %b   %H:%M PHT'),MUTED,16,False,470)
 
 
@@ -129,7 +130,7 @@ def confirmation(r,data):
         d.text((1030,210),f"C1 BODY   {r['atr']:.4f}× ATR",anchor='rt',fill=GOLD,font=font(20,True))
     crt_panel(img,r,data['4h'],278)
     note=('C2 swept and a closed 5m candle returned inside the C1 body.' if r['status']=='Swept'
-          else 'Waiting for a valid 5m entry setup.' if r['status']=='Confirmed'
+          else 'C2 and C3 closed inside C1 body. Waiting for a 5m setup.' if r['status']=='Confirmed'
           else 'Both C1 extremes swept before entry. CRT rejected.' if r['status']=='Failed CRT'
           else 'Entry window expired without a valid setup.')
     d.text((49,697),note,font=font(29,True),fill=WHITE)

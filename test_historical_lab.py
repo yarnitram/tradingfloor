@@ -15,7 +15,7 @@ class Historical(unittest.TestCase):
     def setUp(self):
         data,_=demo()
         self.start=1767225600
-        self.end=self.start+28800
+        self.end=self.start+43200
         bars=data['5m']
         self.five=[Bar(bars[0].t-i*300,105,106,104,105) for i in range(768,0,-1)]+bars
         self.five.extend(Bar(self.five[-1].t+300,105,106,104,105) for _ in range(16))

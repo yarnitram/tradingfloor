@@ -86,11 +86,13 @@ def watch_events(ref,current,ratio,signals,five,now,since=0):
 def milestones(signals,ratios,now):
     pending=[]
     for s in signals:
-        if 'Confirmed' not in dict(s['events']):
+        events=dict(s['events'])
+        if 'Confirmed' not in events:
             continue
         details=dict(id=s['id'],side=s['side'],range=s['range'],atr=ratios.get(s['start']))
-        if large(details) and now-600<=s['close']<=now:
-            pending.append(dict(details,status='Confirmed',updated=s['close']))
+        confirmed=events['Confirmed']
+        if large(details) and now-600<=confirmed<=now:
+            pending.append(dict(details,status='Confirmed',updated=confirmed))
         if s['status'] in ('Expired','Failed CRT') and 'levels' not in s:
             stamp=s['expires'] if s['status']=='Expired' else s['updated']
             if now-600<=stamp<=now:

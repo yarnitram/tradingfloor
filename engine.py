@@ -148,6 +148,7 @@ def scan(data,frame,cfg,now):
     histories={k:small_history if k==small else structure(
         [x for x in v if x.t+TF[k]<=now],TF[k])[1] for k,v in data.items()}
     stamps=[x.t for x in data[small]]
+    higher={x.t:x for x in big}
     results=[]
     for ref,b in zip(big,big[1:]):
         if b.t>now: continue
@@ -162,8 +163,10 @@ def scan(data,frame,cfg,now):
         for d in sides:
             swept=next((min(now,x.t+sec) for x in segment if (x.l<ref.l if d==1 else x.h>ref.h)),None)
             if not swept: continue
+            validated=end+TF[frame]
             r=dict(id=f'{frame}-{b.t}-{d}',frame=frame,mid=mid,small=small,side=d,
-                   start=b.t,close=end,expires=end+cfg['hours']*3600,range=[ref.l,ref.h],events=[])
+                   start=b.t,close=end,validated=validated,
+                   expires=validated+cfg['hours']*3600,range=[ref.l,ref.h],events=[])
             results.append(r)
             def mark(state,t):
                 r.update(status=state,updated=t)
@@ -173,22 +176,29 @@ def scan(data,frame,cfg,now):
             if len(sides)>1 or not min(ref.o,ref.c)<b.c<max(ref.o,ref.c):
                 mark('Two-sided' if len(sides)>1 else 'Failed CRT',end)
                 continue
-            mark('Confirmed',end)
+            c3=higher.get(end)
+            if c3 is None or now<validated:
+                continue
+            if (not min(ref.o,ref.c)<c3.c<max(ref.o,ref.c) or
+                    opposite_sweep(c3,r['range'],d)):
+                mark('Failed CRT',validated)
+                continue
+            mark('Confirmed',validated)
             post=[x for x in bars if end<=x.t<r['expires']]
             invalidated=next((x.t+sec for x in post if opposite_sweep(x,r['range'],d)),None)
             for e in changes:
                 t=e['time']
-                if e['side']!=d or t<swept or t>=r['expires']: continue
+                if e['side']!=d or t<validated or t>=r['expires']: continue
                 if invalidated is not None and t>=invalidated: break
                 lv=levels(e['origin'],e['wick'],cfg)
                 if any(hit(x,lv['entry'],d) for x in segment if x.t>=t):
                     r.setdefault('missed',[]).append(t)
                     continue
-                ready=max(t,end)
+                ready=t
                 r.update(levels=lv,signal=e,early=t<end,ready=ready)
                 mark('Ready',ready)
                 break
-            snap=r.get('ready',end)
+            snap=r.get('ready',validated)
             r['bias']={k:next((v for t,v in reversed(h) if t<=snap),'Neutral') for k,h in histories.items()}
             r['zones']=gaps([x for x in data[mid] if x.t+TF[mid]<=snap][-60:],d)
             if 'levels' in r and frame=='4h':

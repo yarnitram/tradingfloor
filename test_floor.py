@@ -32,20 +32,33 @@ class Tests(unittest.TestCase):
     def test_potential(self):
         self.now=self.start+11*300
         self.assertEqual(self.target()['status'],'Potential')
-    def test_early(self):
+    def test_pre_c3_entry_signal_is_ignored(self):
         e=dict(side=1,time=self.start+40*300,origin=95,wick=105)
         with patch('engine.structure',return_value=([e],[])):
             r=self.target()
-            self.assertTrue(r['early'])
-            self.assertEqual(r['ready'],r['close'])
-            self.now+=86400
-            self.assertEqual(self.target()['status'],'Failed CRT')
-    def test_missed(self):
+            self.assertNotIn('ready',r)
+    def test_pre_c3_signal_is_not_a_missed_entry(self):
         e=dict(side=1,time=self.start+40*300,origin=101,wick=110)
         with patch('engine.structure',return_value=([e],[])):
             r=self.target()
-            self.assertIn('missed',r)
+            self.assertNotIn('missed',r)
             self.assertNotIn('ready',r)
+    def test_c3_requires_closed_body_return(self):
+        confirmed=self.target()
+        self.assertEqual(dict(confirmed['events'])['Confirmed'],confirmed['validated'])
+        self.now=confirmed['validated']-1
+        self.assertNotIn('Confirmed',dict(self.target()['events']))
+        self.now=confirmed['validated']
+        c3=next(i for i,b in enumerate(self.data['4h']) if b.t==confirmed['close'])
+        b=self.data['4h'][c3]
+        self.data['4h'][c3]=b._replace(c=confirmed['range'][1]+1)
+        self.assertEqual(self.target()['status'],'Failed CRT')
+        self.assertEqual(self.target()['updated'],confirmed['validated'])
+        ref=next(x for x in self.data['4h'] if x.t==confirmed['start']-14400)
+        self.data['4h'][c3]=b._replace(c=ref.o)
+        self.assertEqual(self.target()['status'],'Failed CRT')
+        self.data['4h'][c3]=b._replace(h=confirmed['range'][1]+1)
+        self.assertEqual(self.target()['status'],'Failed CRT')
     def test_opposite_c1_extreme_rejects_before_entry(self):
         original=self.target()
         self.assertEqual(original['status'],'TP')

@@ -20,5 +20,8 @@ class BodyClose(unittest.TestCase):
         for row in candidates:
             ref = next(x for x in data['4h'] if x.t == row['start']-14400)
             sweep = next(x for x in data['4h'] if x.t == row['start'])
+            third = next(x for x in data['4h'] if x.t == row['start']+14400)
             self.assertLess(min(ref.o,ref.c), sweep.c)
             self.assertLess(sweep.c, max(ref.o,ref.c))
+            self.assertLess(min(ref.o,ref.c), third.c)
+            self.assertLess(third.c, max(ref.o,ref.c))

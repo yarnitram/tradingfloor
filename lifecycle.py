@@ -83,7 +83,7 @@ def line(t):
         ratio=f" · Body {t['atr']:.4f}× ATR" if t.get('atr') is not None else ''
         note=('Closed 4H reference; watching the next candle for a range sweep.' if status=='Reference'
               else 'Range swept and a closed 5m candle returned inside the C1 body; C2 is still forming.' if status=='Swept'
-              else 'Valid CRT close. Waiting for a 5m entry setup.' if status=='Confirmed'
+              else 'C2 and C3 closed inside C1 body. Waiting for a 5m entry setup.' if status=='Confirmed'
               else 'Both C1 extremes were swept before entry; CRT rejected.' if status=='Failed CRT'
               else 'Entry window closed without a valid setup.')
         link=t.get('_root') or ''

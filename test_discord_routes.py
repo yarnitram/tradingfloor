@@ -113,6 +113,12 @@ class Routing(unittest.TestCase):
         self.assertNotIn('levels',m)
         self.assertFalse(route.milestones([dict(self.s,events=[['Potential',2]])],{14400:2},28800))
 
+    def test_three_candle_confirmation_uses_c3_close(self):
+        s=dict(self.s,close=28800,validated=43200,updated=43200,
+               events=[['Potential',14700],['Confirmed',43200]])
+        self.assertEqual(route.milestones([s],{14400:2},43199),[])
+        self.assertEqual(route.milestones([s],{14400:2},43200)[0]['updated'],43200)
+
     @patch('urllib.request.build_opener')
     def test_lifecycle_delivery(self,opener):
         post=opener.return_value.open
