@@ -1,6 +1,10 @@
 ## Market watch (separate paper research service)
 
-Use Python 3.11+ with requirements-market.txt. Run python market_history.py once to seed a separate cache under data/market-v2, then python market_monitor.py from the same working directory. The seed is optional. Keep one writer per cache. Debian service settings are in tfmarket.service. Use SSH local forwarding to 127.0.0.1:8789. There is no public listener or order integration.
+Use Python 3.11+ with requirements-market.txt. Run python market_history.py once to seed a separate cache under data/market-v2, then python market_monitor.py from the same working directory. The seed is optional. Keep one writer per cache. Debian service settings are in tfmarket.service. Use SSH local forwarding to 127.0.0.1:8789. The scanner itself has no public listener or order integration.
+
+## Optional public IP dashboard access
+
+Keep the scanner bound to `127.0.0.1:8789`. A separate Caddy reverse proxy can serve it on HTTPS port 443 with Basic authentication. The template in `deploy/Caddyfile.public-ip.example` uses a Let's Encrypt short-lived certificate for a public IP address. Replace the public IP and password hash only in the private VPS Caddyfile; never commit credentials. Generate a hash with `caddy hash-password`. Open TCP 443 in the Lightsail IPv4 firewall; do not expose 8789. Confirm unauthenticated requests return 401 and authenticated requests return 200 before relying on the public URL. A static Lightsail IP avoids losing the address and certificate after a stop/start. SSH forwarding remains an alternative.
 
 Discovery refreshes hourly. It retains the last valid inventory on errors and filters enabled USDT perpetual contracts. One MEXC public ticker stream merges partial updates. Reported sweeps are provisional and brief intrabar moves may only appear after candle reconciliation. The worker refreshes small candles in a paced queue after each five-minute boundary. It rolls closed five-minute bars into the larger frames, with native timeframe history for initialization and gap recovery. Check scan ages and unavailable rows. The server retains 900 bars per timeframe per contract. Newly listed symbols must warm up first.
 

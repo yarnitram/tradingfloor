@@ -1,0 +1,16 @@
+{
+    auto_https disable_redirects
+}
+
+https://<PUBLIC_IPV4> {
+    tls {
+        issuer acme {
+            profile shortlived
+            disable_http_challenge
+        }
+    }
+    basic_auth {
+        trader <BCRYPT_PASSWORD_HASH>
+    }
+    reverse_proxy 127.0.0.1:8789
+}
