@@ -78,7 +78,8 @@ def analyze(data, now, collect=False, since=0):
         result_events.extend(routing.watch_events(ref,current,ratio,signals,five,now,since))
         candidates = [dict({k:s[k] for k in ('id','side','levels','ready','expires','range','signal','bias','zones','confluence_4h') if k in s},
                            atr=ratios.get(s['start']),atr_basis=body_atr.BASIS)
-                      for s in signals if 'levels' in s and s['levels']['entry'] != s['levels']['sl']]
+                      for s in signals if 'levels' in s and s['status']!='Failed CRT'
+                      and s['levels']['entry'] != s['levels']['sl']]
     result = dict(asof=now,atr_basis=body_atr.BASIS,period=current,lo=ref.l,hi=ref.h,atr=ratio,
                 low=min((x.l for x in tail),default=None),high=max((x.h for x in tail),default=None),
                 active=active)

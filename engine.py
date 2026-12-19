@@ -75,6 +75,10 @@ def levels(origin,wick,cfg):
 def hit(b,price,d):
     return b.l<=price if d==1 else b.h>=price
 
+def opposite_sweep(b, limits, side):
+    """The unswept side of C1 was taken before an entry filled."""
+    return b.h>limits[1] if side==1 else b.l<limits[0]
+
 def reference_scores(bars, *, body=False):
     """Index C1 body or range / prior Wilder ATR(14) by C2 open time."""
     prev=atr=None
@@ -170,9 +174,12 @@ def scan(data,frame,cfg,now):
                 mark('Two-sided' if len(sides)>1 else 'Failed CRT',end)
                 continue
             mark('Confirmed',end)
+            post=[x for x in bars if end<=x.t<r['expires']]
+            invalidated=next((x.t+sec for x in post if opposite_sweep(x,r['range'],d)),None)
             for e in changes:
                 t=e['time']
                 if e['side']!=d or t<swept or t>=r['expires']: continue
+                if invalidated is not None and t>=invalidated: break
                 lv=levels(e['origin'],e['wick'],cfg)
                 if any(hit(x,lv['entry'],d) for x in segment if x.t>=t):
                     r.setdefault('missed',[]).append(t)
@@ -191,6 +198,9 @@ def scan(data,frame,cfg,now):
                     if x.t<ready or x.t>=now: continue
                     if 'fill' not in r:
                         if x.t>=r['expires']: break
+                        if x.t+sec<=now and opposite_sweep(x,r['range'],d):
+                            mark('Failed CRT',x.t+sec)
+                            break
                         if not hit(x,lv['entry'],d): continue
                         r['fill']=min(now,x.t+sec)
                         mark('Open',x.t+sec)
@@ -204,6 +214,9 @@ def scan(data,frame,cfg,now):
                             mark('SL' if stop else 'TP',x.t+sec)
                             r['R']=-1 if stop else abs((lv['tp']-lv['entry'])/(lv['sl']-lv['entry']))
                         break
-            if 'fill' not in r and now>=r['expires']: mark('Expired',r['expires'])
+            elif invalidated is not None:
+                mark('Failed CRT',invalidated)
+            if r['status'] not in ('Failed CRT',) and 'fill' not in r and now>=r['expires']:
+                mark('Expired',r['expires'])
     return results
 

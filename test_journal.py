@@ -81,6 +81,24 @@ class Journal(unittest.TestCase):
         self.run_scan([Bar(300,11,12,11,11),self.win])
         self.assertEqual(self.stats()['counts'],dict(Expired=1))
 
+    def test_ready_rejected_on_opposite_c1_sweep(self):
+        self.t['range']=[8,12]
+        events=self.run_scan([Bar(300,11,13,10,11)])
+        self.assertEqual([e['status'] for e in events],['Ready','Failed CRT'])
+        self.assertEqual(self.stats()['counts'],{'Failed CRT':1})
+        self.assertNotIn('fill',self.stats()['recent'][0])
+
+    def test_existing_ready_is_reconciled_after_rule_change(self):
+        self.t['range']=[8,12]
+        trade=dict(self.t,status='Ready',cursor=900)
+        j.advance(trade,[Bar(300,11,13,10,11),Bar(600,11,11,10,11)],900)
+        self.assertEqual((trade['status'],trade['updated']),('Failed CRT',600))
+
+    def test_filled_trade_keeps_normal_sl_tp_rules(self):
+        self.t['range']=[8,12]
+        events=self.run_scan([self.fill,Bar(600,10,13,10,12)])
+        self.assertEqual(events[-1]['status'],'TP')
+
     def test_short(self):
         self.t.update(side=-1,levels=dict(entry=10,sl=11,tp=7))
         self.run_scan([Bar(300,9,10,9,10),Bar(600,10,10,7,8)])

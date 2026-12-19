@@ -130,6 +130,7 @@ def confirmation(r,data):
     crt_panel(img,r,data['4h'],278)
     note=('C2 swept and a closed 5m candle returned inside the C1 body.' if r['status']=='Swept'
           else 'Waiting for a valid 5m entry setup.' if r['status']=='Confirmed'
+          else 'Both C1 extremes swept before entry. CRT rejected.' if r['status']=='Failed CRT'
           else 'Entry window expired without a valid setup.')
     d.text((49,697),note,font=font(29,True),fill=WHITE)
     footer='PROVISIONAL C2    /    NO ENTRY LEVELS' if r['status']=='Swept' else 'PAPER TRADING    /    NO ENTRY LEVELS'

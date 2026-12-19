@@ -141,6 +141,13 @@ class Routing(unittest.TestCase):
         self.assertNotIn('levels',event)
         self.assertIn('closed',line(dict(event,symbol='DEMO_USDT')))
 
+    def test_confirmed_then_failed_crt_routes_to_results(self):
+        s=dict(self.s,status='Failed CRT',updated=29100,events=[['Confirmed',28800],['Failed CRT',29100]])
+        event=route.milestones([s],{14400:1.2},29101)[0]
+        self.assertEqual(event['status'],'Failed CRT')
+        self.assertEqual(route.scope_for(event,self.routes),self.routes[route.RESULTS])
+        self.assertIn('rejected',line(dict(event,symbol='DEMO_USDT')))
+
     @patch('market_charts.load')
     def test_confirmed_panel(self,load):
         for side,expected in [(1,8),(-1,12)]:

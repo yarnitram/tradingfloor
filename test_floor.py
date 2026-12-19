@@ -19,8 +19,10 @@ class Tests(unittest.TestCase):
         self.assertAlmostEqual(r['R'],2.382/.668)
         self.assertTrue(chart(dict(r,exchange='DEMO',symbol='TEST_USDT',name='CRT v1'),self.data).startswith(b'\x89PNG'))
     def test_ambiguous(self):
-        x=self.data['5m'][-22]
-        self.data['5m'][-22]=x._replace(l=95,h=130)
+        filled=self.target()['fill']
+        i=next(i for i,b in enumerate(self.data['5m']) if b.t==filled)
+        x=self.data['5m'][i]
+        self.data['5m'][i]=x._replace(l=95,h=130)
         self.assertEqual(self.target()['status'],'Ambiguous')
     def test_short(self):
         for key,v in self.data.items():
@@ -37,13 +39,33 @@ class Tests(unittest.TestCase):
             self.assertTrue(r['early'])
             self.assertEqual(r['ready'],r['close'])
             self.now+=86400
-            self.assertEqual(self.target()['status'],'Expired')
+            self.assertEqual(self.target()['status'],'Failed CRT')
     def test_missed(self):
         e=dict(side=1,time=self.start+40*300,origin=101,wick=110)
         with patch('engine.structure',return_value=([e],[])):
             r=self.target()
             self.assertIn('missed',r)
             self.assertNotIn('ready',r)
+    def test_opposite_c1_extreme_rejects_before_entry(self):
+        original=self.target()
+        self.assertEqual(original['status'],'TP')
+        i=next(i for i,b in enumerate(self.data['5m']) if b.t==original['ready'])
+        bar=self.data['5m'][i]
+        self.data['5m'][i]=bar._replace(h=original['range'][1]+1)
+        result=self.target()
+        self.assertEqual(result['status'],'Failed CRT')
+        self.assertNotIn('fill',result)
+        self.assertEqual(result['updated'],bar.t+300)
+
+    def test_opposite_c1_extreme_rejects_confirmed(self):
+        original=self.target()
+        i=next(i for i,b in enumerate(self.data['5m']) if b.t==original['close'])
+        bar=self.data['5m'][i]
+        self.data['5m'][i]=bar._replace(h=original['range'][1]+1)
+        with patch('engine.structure',return_value=([],[])):
+            result=self.target()
+        self.assertEqual(result['status'],'Failed CRT')
+        self.assertNotIn('levels',result)
     def test_no_future_pivots(self):
         bars=self.data['5m']
         for i in range(20,len(bars),13):

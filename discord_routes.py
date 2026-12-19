@@ -9,7 +9,7 @@ RESULTS='TFMARKET_RESULTS_WEBHOOK'
 WATCH='TFMARKET_WATCH_WEBHOOK'
 STAGES=('Confirmed','Ready','Open')
 WATCH_STAGES=('Reference','Swept')
-OUTCOMES=('TP','SL','Expired')
+OUTCOMES=('TP','SL','Expired','Failed CRT')
 
 
 def large(t):
@@ -91,8 +91,10 @@ def milestones(signals,ratios,now):
         details=dict(id=s['id'],side=s['side'],range=s['range'],atr=ratios.get(s['start']))
         if large(details) and now-600<=s['close']<=now:
             pending.append(dict(details,status='Confirmed',updated=s['close']))
-        if s['status']=='Expired' and 'levels' not in s and now-600<=s['expires']<=now:
-            pending.append(dict(details,status='Expired',updated=s['expires']))
+        if s['status'] in ('Expired','Failed CRT') and 'levels' not in s:
+            stamp=s['expires'] if s['status']=='Expired' else s['updated']
+            if now-600<=stamp<=now:
+                pending.append(dict(details,status=s['status'],updated=stamp))
     return pending
 
 

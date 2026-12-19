@@ -10,7 +10,7 @@ import lifecycle
 import logging
 import urllib.error
 
-from engine import hit
+from engine import hit, opposite_sweep
 
 
 def initialize(db, cfg, now):
@@ -27,6 +27,12 @@ def initialize(db, cfg, now):
 
 def advance(trade, bars, now):
     lv, d = trade['levels'], trade['side']
+    # Reconcile Ready rows created before the two-sided rejection rule existed.
+    if trade['status']=='Ready' and trade.get('range'):
+        for b in bars:
+            if trade['ready']<=b.t<trade['cursor'] and b.t+300<=now and opposite_sweep(b,trade['range'],d):
+                trade.update(status='Failed CRT',updated=b.t+300)
+                return
     for b in bars:
         if b.t < trade['cursor'] or b.t + 300 > now:
             continue
@@ -38,6 +44,9 @@ def advance(trade, bars, now):
         if trade['status'] == 'Ready':
             if b.t >= trade['expires']:
                 trade.update(status='Expired', updated=trade['expires'])
+                break
+            if trade.get('range') and opposite_sweep(b,trade['range'],d):
+                trade.update(status='Failed CRT', updated=end)
                 break
             if not hit(b, lv['entry'], d):
                 if end >= trade['expires']:

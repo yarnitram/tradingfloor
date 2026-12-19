@@ -84,6 +84,7 @@ def line(t):
         note=('Closed 4H reference; watching the next candle for a range sweep.' if status=='Reference'
               else 'Range swept and a closed 5m candle returned inside the C1 body; C2 is still forming.' if status=='Swept'
               else 'Valid CRT close. Waiting for a 5m entry setup.' if status=='Confirmed'
+              else 'Both C1 extremes were swept before entry; CRT rejected.' if status=='Failed CRT'
               else 'Entry window closed without a valid setup.')
         link=t.get('_root') or ''
         ref=f' [First alert]({link})' if LINK.fullmatch(link) else ''
@@ -102,6 +103,8 @@ def line(t):
     symbol='$'+t['symbol'].removesuffix('_USDT')
     lines=[f"**{direction} {symbol} · 4H CRT** · {path}{result} · {stamp} PHT{link}",
            f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · R:R {reward(t)}"]
+    if t['status']=='Failed CRT':
+        lines.append('Both C1 extremes were swept before entry. Setup rejected without a fill.')
     if t.get('range'):
         lines.extend(explanation(t)[:-1])
         low,high=t['range']
@@ -129,7 +132,7 @@ def line(t):
 def timeline(db, cohort, scope, symbol='', phase='', offset=0):
     if not re.fullmatch(r'[A-Za-z0-9_]{0,54}',symbol) or not 0<=offset<=10000000:
         raise ValueError('Invalid filters')
-    if phase not in ('','Ready','Open','TP','SL','Ambiguous','Gap','Expired'):
+    if phase not in ('','Ready','Open','TP','SL','Ambiguous','Gap','Expired','Failed CRT'):
         raise ValueError('Invalid phase')
     import discord_routes as routing
     scopes=scope if isinstance(scope,dict) else {routing.DEFAULT:scope}
