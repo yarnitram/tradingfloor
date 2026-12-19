@@ -76,7 +76,8 @@ function drawChart(trade,all){
  const bars=all.slice(Math.max(0,center-48),Math.min(all.length,center+72))
  if(!bars.length)return
  const left=16,right=width-122,top=20,bottom=height-28
- const levels=[['POINT A',trade.signal.point_a,'#f9c45e'],['CHoCH',trade.signal.broken,'#8db6ff'],
+ const levels=[['POINT A',trade.signal.point_a,'#f9c45e'],['OLD SWING',trade.signal.old,'#829bb3'],
+  ['CHoCH',trade.signal.broken,'#8db6ff'],
   ['ENTRY',trade.levels.entry,'#4fe0bc'],['SL',trade.levels.sl,'#ff8c89'],['TP',trade.levels.tp,'#4fe0bc']]
  const values=bars.flatMap(b=>[b[2],b[3]]).concat(levels.map(x=>x[1]))
  const lo=Math.min(...values),hi=Math.max(...values),padding=(hi-lo||1)*.06
@@ -95,10 +96,16 @@ function drawChart(trade,all){
   ctx.fillRect(xx-candleWidth/2,a,candleWidth,Math.max(2,z-a))
  }
  ctx.font='11px system-ui'
- for(const [name,value,color] of levels){
-  const yy=y(value);ctx.strokeStyle=color;ctx.fillStyle=color;ctx.setLineDash([5,5])
+ const labels=levels.map(([name,value,color])=>({name,value,color,actual:y(value)})).sort((a,b)=>a.actual-b.actual)
+ let previous=top-17
+ for(let i=0;i<labels.length;i++){
+  const label=labels[i],yy=label.actual
+  label.position=Math.min(bottom-(labels.length-i-1)*17,Math.max(yy,previous+17))
+  previous=label.position
+  const {name,value,color}=label
+  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.setLineDash([5,5])
   ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.setLineDash([])
-  ctx.fillText(name+' '+number(value),right+9,Math.max(12,Math.min(height-8,yy+4)))
+  ctx.fillText(name+' '+number(value),right+9,label.position+4)
  }
  ctx.fillStyle='#8fa8c1';ctx.fillText(date(bars[0][0]),left,height-7);ctx.fillText(date(bars.at(-1)[0]),Math.max(left,right-130),height-7)
 }
