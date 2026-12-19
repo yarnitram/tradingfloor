@@ -18,6 +18,7 @@ import historical_lab
 import discord_routes as routing
 import body_atr
 import sweep_choch
+import profitability
 import fresh_start
 import urllib.parse
 from contextlib import closing
@@ -37,6 +38,26 @@ LOCK = threading.Lock()
 BOOK = {}
 HEALTH = {}
 READY = ('Ready','Open','Confirmed')
+
+
+def sweep_frame_report(db,key):
+    frames={name:dict(frame=name,Ready=0,Open=0,TP=0,SL=0,Expired=0,
+                      Ambiguous=0,Gap=0,gross=0.0,net=0.0) for name in sweep_choch.FRAMES}
+    for body, in db.execute('SELECT body FROM paper WHERE k=?',(key,)):
+        trade=json.loads(body)
+        row=frames.get(trade.get('frame'))
+        if row is None:
+            continue
+        status=trade['status']
+        if status in row:
+            row[status]+=1
+        if status in ('TP','SL'):
+            row['gross']+=trade['R']
+            row['net']+=profitability.net_trade(trade)['netR']
+    for row in frames.values():
+        row['gross']=round(row['gross'],3)
+        row['net']=round(row['net'],3)
+    return list(frames.values())
 
 
 def aggregate(bars, stamp):
@@ -144,6 +165,20 @@ class View(BaseHTTPRequestHandler):
             mime='text/html'
         elif self.path=='/market.json':
             body=json.dumps(snapshot(int(time.time())),allow_nan=False,separators=(',',':')).encode()
+            mime='application/json'
+        elif self.path=='/sweep':
+            body=(ROOT/'sweep.html').read_bytes()
+            mime='text/html'
+        elif self.path=='/sweep.js':
+            body=(ROOT/'sweep.js').read_bytes()
+            mime='text/javascript'
+        elif self.path=='/sweep.json':
+            with LOCK:
+                page=dict(now=int(time.time()),journal=HEALTH.get('sweep_journal'),
+                          frames=HEALTH.get('sweep_frames',[]),
+                          completed=HEALTH.get('completed'),failures=HEALTH.get('failures'),
+                          scanned=HEALTH.get('done'),discord=False)
+            body=json.dumps(page,allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
         elif self.path.split('?')[0] in ('/replay.json','/replay.csv'):
             try:
@@ -257,7 +292,8 @@ def serve():
         init_delivery(db,bucket)
     with LOCK:
         HEALTH.update(since=since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
-                      sweep_journal=journal.report(db,sweep_cohort,int(time.time())),discord=delivery)
+                      sweep_journal=journal.report(db,sweep_cohort,int(time.time())),
+                      sweep_frames=sweep_frame_report(db,sweep_cohort[0]),discord=delivery)
         BOOK.update((s,body_atr.restore(body)) for s,body in db.execute('SELECT * FROM latest'))
     alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope,routes=routes) if delivery!='Off' else None
     if alerts:
@@ -330,11 +366,13 @@ def serve():
         db.commit()
         stats=journal.report(db,cohort,int(time.time()))
         sweep_stats=journal.report(db,sweep_cohort,int(time.time()))
+        sweep_frames=sweep_frame_report(db,sweep_cohort[0])
         finished=int(time.time())
         cpu=round(time.process_time()-cpu_start,2)
         timing=history(db,(finished,finished-started,cpu,len(pairs),failures))
         with LOCK:
-            HEALTH.update(journal=stats,sweep_journal=sweep_stats,timing=timing,cpu_seconds=cpu,
+            HEALTH.update(journal=stats,sweep_journal=sweep_stats,sweep_frames=sweep_frames,
+                          timing=timing,cpu_seconds=cpu,
                           completed=finished,seconds=finished-started,failures=failures)
         print('Cycle',len(pairs),'pairs',failures,'unavailable',finished-started,'seconds',TICKERS.snapshot()[1],flush=True)
         time.sleep(max(2,(started//300+1)*300+5-finished))

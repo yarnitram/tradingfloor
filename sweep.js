@@ -1,0 +1,116 @@
+const $=id=>document.getElementById(id)
+const number=value=>value==null?'—':Number(value).toLocaleString('en-US',{maximumSignificantDigits:8})
+const date=value=>value?new Date(value*1000).toISOString().slice(5,16).replace('T',' ')+' UTC':'—'
+const cell=(row,value,cls)=>{const td=document.createElement('td');td.textContent=value; if(cls)td.className=cls;row.append(td)}
+let latest=null
+let selected=null
+const chartCache=new Map()
+
+function render(page){
+ latest=page
+ const j=page.journal
+ if(!j)return
+ const c=j.counts||{},wins=c.TP||0,losses=c.SL||0
+ const total=Object.values(c).reduce((a,b)=>a+b,0)
+ for(const [id,value] of Object.entries({setups:total,ready:c.Ready||0,open:c.Open||0,
+   resolved:wins+' / '+losses,rate:wins+losses?number(100*wins/(wins+losses))+'%':'—',
+   net:j.profit?.setups?.net==null?'—':number(j.profit.setups.net)+'R'}))$(id).textContent=value
+ const age=page.completed?Math.max(0,page.now-page.completed):null
+ const status=$('status')
+ status.textContent=page.completed?('Last full scan '+date(page.completed)+' · '+page.scanned+' pairs · '+page.failures+' unavailable'):'First scan in progress · '+(page.scanned||0)+' pairs checked'
+ status.className='status '+(age!=null&&age<600?'good':age!=null&&age>=600?'bad':'')
+ const frames=$('frames');frames.replaceChildren()
+ for(const f of page.frames||[]){
+  const row=document.createElement('tr'),w=f.TP||0,l=f.SL||0
+  for(const value of [f.frame.toUpperCase(),['Ready','Open','TP','SL','Expired','Ambiguous','Gap'].reduce((n,k)=>n+(f[k]||0),0),
+    f.Ready||0,f.Open||0,w,l,f.Expired||0,w+l?number(100*w/(w+l))+'%':'—',number(f.gross),number(f.net)])cell(row,value)
+  frames.append(row)
+ }
+ showTrades()
+}
+
+function showTrades(){
+ const list=$('trades');list.replaceChildren()
+ const entries=latest?.journal?.recent||[]
+ const search=$('search').value.trim().toUpperCase(),frame=$('frame').value,phase=$('phase').value
+ const shown=entries.filter(t=>(!search||t.symbol.includes(search))&&(!frame||t.frame===frame)&&(!phase||t.status===phase))
+ for(const t of shown){
+  const row=document.createElement('tr'),v=t.levels||{},s=t.signal||{}
+  row.tabIndex=0
+  row.setAttribute('aria-selected',String(selected?.id===t.id&&selected?.symbol===t.symbol))
+  row.addEventListener('click',()=>selectSetup(t))
+  row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSetup(t)}})
+  for(const value of [date(t.updated),t.symbol,t.frame?.toUpperCase()||'—',t.side===1?'Long':'Short',t.status,
+    number(s.point_a),number(s.old),number(s.broken),number(v.entry),number(v.sl),number(v.tp),t.R==null?'—':number(t.R)+'R'])
+    cell(row,value,value===t.status&&t.status==='TP'?'up':value===t.status&&t.status==='SL'?'down':'')
+  list.append(row)
+ }
+ $('coverage').textContent=shown.length+' shown · latest '+entries.length+' updates'
+ $('empty').hidden=shown.length>0
+ $('empty').textContent=entries.length?'No recent setups match these filters.':'Waiting for the first new paper setup.'
+}
+for(const id of ['search','frame','phase'])$(id).addEventListener('input',showTrades)
+
+async function selectSetup(trade){
+ selected=trade
+ $('setupPanel').hidden=false
+ $('setupTitle').textContent=trade.symbol+' · '+trade.frame.toUpperCase()+' · '+(trade.side===1?'Long':'Short')+' · '+trade.status
+ $('setupMeta').textContent='Point A '+number(trade.signal?.point_a)+' · Old swing '+number(trade.signal?.old)+' · CHoCH '+number(trade.signal?.broken)+' · Entry '+number(trade.levels.entry)+' · SL '+number(trade.levels.sl)+' · TP '+number(trade.levels.tp)
+ showTrades()
+ try{
+  if(!chartCache.has(trade.symbol)){
+   const response=await fetch('/bars/'+encodeURIComponent(trade.symbol)+'/5m',{cache:'no-store'})
+   if(!response.ok)throw Error('Candles unavailable')
+   chartCache.set(trade.symbol,(await response.json()).bars)
+  }
+  if(selected===trade)drawChart(trade,chartCache.get(trade.symbol))
+ }catch(error){$('setupMeta').textContent+=' · Cached candles unavailable';$('setupChart').getContext('2d').clearRect(0,0,$('setupChart').width,$('setupChart').height)}
+}
+
+function drawChart(trade,all){
+ const canvas=$('setupChart'),width=Math.max(420,canvas.clientWidth),height=380,dpr=window.devicePixelRatio||1
+ canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr)
+ const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr)
+ const pivot=all.findIndex(b=>b[0]>=trade.ready)
+ const center=pivot>=0?pivot:all.length-1
+ const bars=all.slice(Math.max(0,center-48),Math.min(all.length,center+72))
+ if(!bars.length)return
+ const left=16,right=width-122,top=20,bottom=height-28
+ const levels=[['POINT A',trade.signal.point_a,'#f9c45e'],['CHoCH',trade.signal.broken,'#8db6ff'],
+  ['ENTRY',trade.levels.entry,'#4fe0bc'],['SL',trade.levels.sl,'#ff8c89'],['TP',trade.levels.tp,'#4fe0bc']]
+ const values=bars.flatMap(b=>[b[2],b[3]]).concat(levels.map(x=>x[1]))
+ const lo=Math.min(...values),hi=Math.max(...values),padding=(hi-lo||1)*.06
+ const y=p=>bottom-(p-(lo-padding))/(hi-lo+2*padding)*(bottom-top)
+ const x=i=>left+(i+.5)*(right-left)/bars.length
+ ctx.strokeStyle='#22384b';ctx.lineWidth=1
+ for(let i=0;i<5;i++){const yy=top+i*(bottom-top)/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke()}
+ const readyIndex=bars.findIndex(b=>b[0]>=trade.ready)
+ if(readyIndex>=0){ctx.strokeStyle='#708aa0';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x(readyIndex),top);ctx.lineTo(x(readyIndex),bottom);ctx.stroke();ctx.setLineDash([])}
+ const candleWidth=Math.max(2,Math.min(8,(right-left)/bars.length*.55))
+ for(let i=0;i<bars.length;i++){
+  const b=bars[i],shade=b[4]>=b[1]?'#4fe0bc':'#ff8c89',xx=x(i)
+  ctx.strokeStyle=shade;ctx.fillStyle=shade;ctx.lineWidth=1.4
+  ctx.beginPath();ctx.moveTo(xx,y(b[2]));ctx.lineTo(xx,y(b[3]));ctx.stroke()
+  const a=y(Math.max(b[1],b[4])),z=y(Math.min(b[1],b[4]))
+  ctx.fillRect(xx-candleWidth/2,a,candleWidth,Math.max(2,z-a))
+ }
+ ctx.font='11px system-ui'
+ for(const [name,value,color] of levels){
+  const yy=y(value);ctx.strokeStyle=color;ctx.fillStyle=color;ctx.setLineDash([5,5])
+  ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.setLineDash([])
+  ctx.fillText(name+' '+number(value),right+9,Math.max(12,Math.min(height-8,yy+4)))
+ }
+ ctx.fillStyle='#8fa8c1';ctx.fillText(date(bars[0][0]),left,height-7);ctx.fillText(date(bars.at(-1)[0]),Math.max(left,right-130),height-7)
+}
+window.addEventListener('resize',()=>{if(selected&&chartCache.has(selected.symbol))drawChart(selected,chartCache.get(selected.symbol))})
+
+async function refresh(){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000)
+ try{
+  const response=await fetch('/sweep.json',{cache:'no-store',signal:controller.signal})
+  if(!response.ok)throw Error('Dashboard data unavailable')
+  render(await response.json())
+ }catch(error){$('status').textContent='Connection interrupted · retrying';$('status').className='status bad'}
+ finally{clearTimeout(timer);setTimeout(refresh,15000)}
+}
+refresh()

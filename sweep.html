@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sweep → CHoCH · Trading Floor</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#0a111b;color:#e9f3ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0%,#12313b 0,#0a111b 38%);min-height:100vh}
+a{color:#4fe0bc;text-decoration:none}a:hover{text-decoration:underline}
+main{max-width:1440px;margin:auto;padding:20px clamp(16px,3vw,42px) 60px}
+header,.heading,.toolbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header{border-bottom:1px solid #243748;padding:4px 0 18px;font-size:14px}
+header strong{font-size:18px;letter-spacing:.04em}header .right,.heading .right{margin-left:auto}
+.pill{border:1px solid #2f7f70;color:#4fe0bc;border-radius:999px;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:.1em}
+.eyebrow{font-size:11px;font-weight:800;letter-spacing:.19em;color:#f9c45e;margin:28px 0 8px}
+h1{font-size:clamp(34px,5vw,58px);line-height:1.06;margin:0 0 10px;letter-spacing:-.04em}
+h2{font-size:20px;margin:0 0 16px}p{color:#a9bfd5;line-height:1.55}.heading p{margin:0 0 22px}
+.status{font-size:13px;color:#a9bfd5}.status.good{color:#4fe0bc}.status.bad{color:#ff8c89}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:14px 0 24px}
+.stat,.panel{background:#111d2b;border:1px solid #25394b;border-radius:16px;box-shadow:0 10px 32px #050b1380}
+.stat{padding:16px}.stat span{display:block;color:#a9bfd5;font-size:12px;font-weight:700}.stat strong{display:block;margin-top:10px;font-size:28px;font-variant-numeric:tabular-nums}
+.panel{padding:22px;margin-top:18px}.panel small{color:#8fa8c1}.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{padding:11px 12px;text-align:left;border-bottom:1px solid #25394b;white-space:nowrap}th{color:#8fa8c1;font-size:11px;text-transform:uppercase;letter-spacing:.08em}tr:hover td{background:#172738}
+.up{color:#4fe0bc}.down{color:#ff8c89}.muted{color:#9bb1c7}
+input,select{background:#0b1724;color:#e9f3ff;border:1px solid #385166;border-radius:9px;padding:10px 12px;font:inherit}input{min-width:220px}.toolbar{margin-bottom:16px}
+.empty{padding:30px;color:#9bb1c7;text-align:center}.method{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.method div{border-left:3px solid #d7aa51;padding-left:13px}.method strong{display:block}.method p{margin:5px 0 0;font-size:13px}
+tr[tabindex]{cursor:pointer}tr[aria-selected="true"] td{background:#1b3e41}canvas{display:block;width:100%;height:380px;background:#0b1724;border:1px solid #25394b;border-radius:12px;margin-top:15px}
+footer{margin-top:28px;color:#829bb3;font-size:12px}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,1fr)}.panel{padding:16px}.method{grid-template-columns:1fr}header .right{margin-left:0}}
+</style>
+</head>
+<body><main>
+<header><strong><span class="up">▥</span> Trading Floor</strong><span class="pill">PAPER RESEARCH</span><a class="right" href="/">← Market Watch / CRT</a></header>
+<div class="eyebrow">ALL MEXC USDT FUTURES · SEPARATE STRATEGY</div>
+<div class="heading"><div><h1>Sweep → CHoCH</h1><p>Point A liquidity sweep · current swing break · 0.382 limit entry</p></div><span class="status right" id="status" role="status">Connecting…</span></div>
+<section class="grid" aria-label="Paper strategy totals">
+<div class="stat"><span>Paper setups</span><strong id="setups">—</strong></div>
+<div class="stat"><span>Ready</span><strong id="ready">—</strong></div>
+<div class="stat"><span>Open</span><strong id="open">—</strong></div>
+<div class="stat"><span>TP / SL</span><strong id="resolved">—</strong></div>
+<div class="stat"><span>Win rate</span><strong id="rate">—</strong></div>
+<div class="stat"><span>Estimated net R</span><strong id="net">—</strong></div>
+</section>
+<section class="panel"><h2>By timeframe</h2><div class="scroll"><table><thead><tr><th>Timeframe</th><th>Setups</th><th>Ready</th><th>Open</th><th>TP</th><th>SL</th><th>Expired</th><th>Win rate</th><th>Gross R</th><th>Est. net R</th></tr></thead><tbody id="frames"></tbody></table></div></section>
+<section class="panel"><h2>Recent paper setups</h2><div class="toolbar"><input id="search" type="search" placeholder="Search futures pair" aria-label="Search futures pair"><select id="frame" aria-label="Filter timeframe"><option value="">All timeframes</option><option value="1h">1H</option><option value="2h">2H</option><option value="4h">4H</option></select><select id="phase" aria-label="Filter stage"><option value="">All stages</option><option>Ready</option><option>Open</option><option>TP</option><option>SL</option><option>Expired</option><option>Ambiguous</option><option>Gap</option></select><small id="coverage">Latest 50 updates</small></div><div class="scroll"><table><thead><tr><th>Updated UTC</th><th>Pair</th><th>TF</th><th>Side</th><th>Stage</th><th>Point A</th><th>Old HH/LL</th><th>CHoCH swing</th><th>Entry</th><th>SL</th><th>TP</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div><p class="empty" id="empty" hidden></p></section>
+<section class="panel" id="setupPanel" hidden><h2 id="setupTitle">Selected setup</h2><p id="setupMeta"></p><canvas id="setupChart" role="img" aria-label="Recent 5-minute candles with Point A, CHoCH, entry, stop and target levels"></canvas><small>Closed 5m candles from the Market Watch cache · the latest candle can still be forming · paper levels only</small></section>
+<section class="panel"><h2>Paper rules</h2><div class="method"><div><strong>1 · Point A</strong><p>Wick sweeps the latest confirmed swing high or low. A swing needs five closed candles on each side.</p></div><div><strong>2 · CHoCH</strong><p>A later closed 5m candle wicks or closes beyond the opposite confirmed swing on the selected timeframe.</p></div><div><strong>3 · Paper plan</strong><p>0.382 limit · SL one observed tick beyond Point A · fixed 2.85R TP · 24h setup and entry windows.</p></div></div></section>
+<footer>Forward paper journal across all discovered futures pairs. No exchange orders or Discord alerts. Results do not establish future performance.</footer>
+</main><script src="/sweep.js"></script></body></html>
