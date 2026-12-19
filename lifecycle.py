@@ -71,6 +71,16 @@ def explanation(t):
 
 
 def line(t):
+    if t.get('strategy')=='dark_system':
+        lv=t['levels']
+        direction='LONG' if t['side']==1 else 'SHORT'
+        symbol='$'+t['symbol'].removesuffix('_USDT')
+        stamp=datetime.fromtimestamp(t['updated'],PHT).strftime('%d %b %H:%M')
+        result=f" {t['R']:+.2f}R" if 'R' in t else ''
+        signal=t['signal']
+        return (f"**Dark System · {direction} {symbol} · {t['frame'].upper()}** · {t['status']}{result} · {stamp} PHT\n"
+                f"Point A {price(signal['point_a'])} · Old swing {price(signal['old'])} · CHoCH {price(signal['broken'])}\n"
+                f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · paper only")
     sweep=''
     if '_sweep' in t:
         sweep=' · Sweep '+('low ' if t['side']==1 else 'high ')+price(t['_sweep'])

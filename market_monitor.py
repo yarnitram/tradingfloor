@@ -286,9 +286,11 @@ def serve():
                                          'frames':sweep_choch.FRAMES,'reward':2.85},int(time.time()))
     body_atr.rescore(db,cohort[0],CACHE)
     routes=routing.routes(cohort[0])
+    dark_routes={key:value for key,value in routes.items() if key in (routing.DARK,routing.DARK_JOURNAL)}
+    routes={key:value for key,value in routes.items() if key not in (routing.DARK,routing.DARK_JOURNAL)}
     delivery='Waiting' if routes else 'Off'
     scope=routes.get(routing.DEFAULT,cohort[0]+'/disabled')
-    for bucket in set(routes.values())|{scope}:
+    for bucket in set(routes.values())|set(dark_routes.values())|{scope}:
         init_delivery(db,bucket)
     with LOCK:
         HEALTH.update(since=since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
@@ -298,6 +300,9 @@ def serve():
     alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope,routes=routes) if delivery!='Off' else None
     if alerts:
         threading.Thread(target=alerts.run,daemon=True).start()
+    dark_alerts=Alerts(delivery_status,path=STATE/'signals.db',routes=dark_routes) if dark_routes else None
+    if dark_alerts:
+        threading.Thread(target=dark_alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
     server.cohort,server.scope=cohort[0],routes or scope
     threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -341,7 +346,10 @@ def serve():
                 sweep_candidates=row.pop('_sweep_candidates',[])
                 if bars:
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
-                    journal.record(db,sweep_cohort,sym,sweep_candidates,bars,row['asof'])
+                    dark_changes=journal.record(db,sweep_cohort,sym,sweep_candidates,bars,row['asof'])
+                    if dark_alerts and dark_changes:
+                        dark_alerts.dropped+=dark_alerts.enqueue(
+                            db,(dict(t,strategy='dark_system') for t in dark_changes))
                     pending=[t for t in pending if (t['status'] if t['status'] in
                              ('Confirmed',*routing.WATCH_STAGES) else routing.RESULTS) in routes]
                     events.extend(routing.events(db,cohort[0],sym,pending,changes))
@@ -353,7 +361,7 @@ def serve():
                 for sig in row.get('active',[]):
                     db.execute('INSERT OR IGNORE INTO transitions VALUES (?,?,?,?,?)',
                                (sym,sig['id'],sig['status'],row['asof'],json.dumps(sig)))
-                if events or i%5==0:
+                if events or (dark_alerts and bars and dark_changes) or i%5==0:
                     if alerts and events:
                         alerts.dropped+=alerts.enqueue(db,events)
                     db.commit()
@@ -362,6 +370,8 @@ def serve():
                         with LOCK:
                             HEALTH['discord_queue']=queued
                         alerts.wake.set()
+                    if dark_alerts and bars and dark_changes:
+                        dark_alerts.wake.set()
                     events.clear()
         db.commit()
         stats=journal.report(db,cohort,int(time.time()))

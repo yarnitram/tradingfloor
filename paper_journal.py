@@ -152,7 +152,7 @@ def digest(events, now, last, receipts=None, *, destination='TFMARKET_DISCORD_WE
         return last
     items = [dict(t) for t in list(fresh.values())[:8]]
     try:
-        files = market_charts.attachments(items)
+        files = [] if destination in ('TFMARKET_DARK_WEBHOOK','TFMARKET_DARK_JOURNAL_WEBHOOK') else market_charts.attachments(items)
         lines=[lifecycle.line(t) for t in items]
         lines.append('Trading Floor · MEXC paper trading · Not financial advice.')
         payload = json.dumps(dict(content='\n\n'.join(lines),allowed_mentions={'parse':[]})).encode()

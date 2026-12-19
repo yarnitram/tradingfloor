@@ -39,6 +39,19 @@ class Routing(unittest.TestCase):
             for value in (None,0.2,2,7):
                 self.assertEqual(route.target(dict(self.t,status=status,atr=value)),route.RESULTS)
 
+    def test_dark_system_uses_only_its_own_channels(self):
+        env=dict(self.env, **{route.DARK:'https://discord.com/api/webhooks/5/dummy',
+                              route.DARK_JOURNAL:'https://discord.com/api/webhooks/6/dummy'})
+        with patch.dict(os.environ,env):
+            scopes=route.routes('v1')
+        event=dict(self.t,strategy='dark_system')
+        self.assertEqual(route.scope_for(event,scopes),scopes[route.DARK])
+        for status in ('Open','Ready'):
+            self.assertEqual(route.scope_for(dict(event,status=status),scopes),scopes[route.DARK])
+        for status in ('TP','SL','Expired','Ambiguous','Gap'):
+            self.assertEqual(route.scope_for(dict(event,status=status),scopes),scopes[route.DARK_JOURNAL])
+        self.assertIsNone(route.scope_for(event,self.routes))
+
     def test_legacy_sub_one_entry_is_suppressed_but_result_is_kept(self):
         low=dict(self.t,atr=.1618)
         for status in ('Ready','Open'):

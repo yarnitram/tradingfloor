@@ -35,7 +35,7 @@ class Monitor(unittest.TestCase):
                                             'sweep_frames':[{'frame':'1h','Ready':2}],
                                             'done':642,'completed':100,'failures':1}):
             with urllib.request.urlopen(base+'/sweep') as response:
-                self.assertIn(b'Sweep',response.read())
+                self.assertIn(b'Dark System',response.read())
             with urllib.request.urlopen(base+'/sweep.js') as response:
                 self.assertIn(b'/sweep.json',response.read())
             with urllib.request.urlopen(base+'/sweep.json') as response:

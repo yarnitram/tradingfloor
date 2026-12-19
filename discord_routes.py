@@ -7,6 +7,8 @@ DEFAULT='TFMARKET_DISCORD_WEBHOOK'
 CRT='TFMARKET_CRT_WEBHOOK'
 RESULTS='TFMARKET_RESULTS_WEBHOOK'
 WATCH='TFMARKET_WATCH_WEBHOOK'
+DARK='TFMARKET_DARK_WEBHOOK'
+DARK_JOURNAL='TFMARKET_DARK_JOURNAL_WEBHOOK'
 STAGES=('Confirmed','Ready','Open')
 WATCH_STAGES=('Reference','Swept')
 OUTCOMES=('TP','SL','Expired','Failed CRT')
@@ -19,6 +21,8 @@ def large(t):
 
 def target(t):
     status=t.get('status')
+    if t.get('strategy')=='dark_system':
+        return DARK_JOURNAL if status in ('TP','SL','Expired','Ambiguous','Gap') else DARK
     if status in ('Ready','Open'):
         ratio=t.get('atr')
         if type(ratio) not in (float,int) or not isfinite(ratio) or ratio<1:
@@ -34,7 +38,7 @@ def target(t):
 
 def routes(cohort):
     scopes={}
-    for key in (DEFAULT,CRT,RESULTS,WATCH):
+    for key in (DEFAULT,CRT,RESULTS,WATCH,DARK,DARK_JOURNAL):
         url=os.getenv(key)
         if not url:
             continue
@@ -52,6 +56,8 @@ def scope_for(t,scopes):
     key=target(t)
     if key is None:
         return None
+    if t.get('strategy')=='dark_system':
+        return scopes.get(key)
     if key in (CRT,WATCH):
         key=t['status']
     return scopes.get(key) or scopes.get(DEFAULT)
