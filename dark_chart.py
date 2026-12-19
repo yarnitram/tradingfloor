@@ -22,12 +22,27 @@ def frame_bars(data, frame, cutoff):
     return [b for b in bars if b.t + TF[frame] <= cutoff]
 
 
+def partial_bar(data, frame, cutoff):
+    step = TF[frame]
+    start = cutoff // step * step
+    if cutoff == start:
+        return None
+    part = [b for b in data.get('5m', []) if start <= b.t and b.t + 300 <= cutoff]
+    if (not part or part[0].t != start or part[-1].t + 300 != cutoff or
+            any(b.t + 300 != part[i + 1].t for i, b in enumerate(part[:-1]))):
+        return None
+    return Bar(start, part[0].o, max(b.h for b in part), min(b.l for b in part), part[-1].c)
+
+
 def render(event, root=Path('data/market-v2/candles')):
     data = load(root / (event['symbol'] + '.z'))
     frame = event['frame']
     bars = frame_bars(data, frame, event['updated'])
     if not bars:
         raise ValueError('No closed timeframe candles')
+    partial = partial_bar(data, frame, event['updated'])
+    if partial:
+        bars.append(partial)
     step = TF[frame]
     start = event.get('start', event['ready'])
     selected = [b for b in bars if start - 14 * step <= b.t <= event['updated']]
@@ -51,6 +66,9 @@ def render(event, root=Path('data/market-v2/candles')):
     draw.text((1014, 80), event['status'].upper(), font=font(23, True), fill=GREEN if event['status'] in ('Ready', 'TP') else RED, anchor='ra')
     stamp = datetime.fromtimestamp(event['updated'], PHT).strftime('%d %b %Y  %H:%M PHT')
     draw.text((1014, 117), stamp, font=font(17, False), fill=MUTED, anchor='ra')
+    if partial:
+        draw.text((1014, 143), 'LAST CANDLE PARTIAL · CLOSED 5M ONLY',
+                  font=font(14, True), fill=GOLD, anchor='ra')
     draw.rounded_rectangle((58, 164, 1022, 606), 14, '#0b1724', STROKE, 2)
     left, right, top, bottom = 83, 760, 203, 566
     points = [value for _, value, _ in levels]
@@ -80,9 +98,9 @@ def render(event, root=Path('data/market-v2/candles')):
             draw.line((xx, top, xx, bottom), fill=color, width=2)
             draw.text((xx + 5, top + 5), label, font=font(14, True), fill=color)
     labels = sorted([(y(value), name, value, color) for name, value, color in levels])
-    previous = top - 30
+    previous = top - 44
     for index, (actual, name, value, color) in enumerate(labels):
-        position = min(bottom - (len(labels) - index - 1) * 31, max(actual, previous + 31))
+        position = min(bottom - (len(labels) - index - 1) * 44, max(actual, previous + 44))
         previous = position
         draw.line((left, actual, right, actual), fill=color, width=2)
         draw.line((right, actual, right + 12, position), fill=color, width=2)

@@ -15,6 +15,14 @@ import paper_journal
 
 
 class DarkChart(unittest.TestCase):
+    def test_partial_candle_uses_only_contiguous_closed_5m_bars(self):
+        bars=[Bar(14400,10,12,9,11),Bar(14700,11,13,10,12),
+              Bar(15000,12,30,1,20)]
+        self.assertEqual(dark_chart.partial_bar({'5m':bars},'4h',15000),
+                         Bar(14400,10,13,9,12))
+        self.assertIsNone(dark_chart.partial_bar({'5m':bars[1:]},'4h',15000))
+        self.assertIsNone(dark_chart.partial_bar({'5m':bars},'4h',14400))
+
     def test_card_uses_closed_timeframe_candles_and_levels(self):
         event=dict(symbol='DEMO_USDT',frame='1h',side=1,status='Ready',
                    start=3600,ready=7200,updated=7200,
