@@ -38,6 +38,25 @@ class SweepChoch(unittest.TestCase):
                 self.assertEqual(len(setups),1)
                 self.assertEqual((setups[0]['frame'],setups[0]['ready']),(frame,ready))
 
+    def test_older_4h_swings_remain_visible_with_native_history(self):
+        five=self.fixture('4h')
+        ready=14*TF['4h']+600
+        truncated=[b for b in five if b.t>=13*TF['4h']]
+        self.assertEqual(sweep.scan_frame(truncated,'4h',ready),[])
+        higher=sweep.closed_higher(five,'4h')
+        candidate=sweep.scan_frame(truncated,'4h',ready,higher)[0]
+        self.assertEqual(candidate['signal']['old'],120)
+        self.assertEqual(candidate['signal']['point_a_time'],14*TF['4h'])
+
+    def test_2h_search_uses_extended_1h_cache(self):
+        five=self.fixture('2h')
+        ready=14*TF['2h']+600
+        truncated=[b for b in five if b.t>=13*TF['2h']]
+        self.assertEqual(sweep.scan_frame(truncated,'2h',ready),[])
+        one=sweep.closed_higher(five,'1h')
+        matches=sweep.scan(truncated,ready,{'1h':one})
+        self.assertTrue(any(row['frame']=='2h' for row in matches))
+
     def test_swing_is_revealed_only_after_five_right_candles(self):
         five=self.fixture()
         self.assertEqual(sweep.scan_frame(five,'1h',14*3600),[])

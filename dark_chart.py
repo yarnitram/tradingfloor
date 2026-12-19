@@ -1,0 +1,117 @@
+"""Dark System Discord card from closed cached candles only."""
+from datetime import datetime
+from io import BytesIO
+from pathlib import Path
+import logging
+
+from PIL import Image, ImageDraw
+
+from engine import TF, Bar
+from market_history import load
+from sweep_choch import closed_higher
+from signal_card import font, PHT, BG, PANEL, STROKE, WHITE, MUTED, GOLD, RED, GREEN, BLUE
+from lifecycle import price
+
+
+def frame_bars(data, frame, cutoff):
+    if frame == '2h':
+        one = [b for b in data.get('1h', []) if b.t + TF['1h'] <= cutoff]
+        bars = closed_higher(one, frame, TF['1h'])
+    else:
+        bars = data.get(frame, [])
+    return [b for b in bars if b.t + TF[frame] <= cutoff]
+
+
+def render(event, root=Path('data/market-v2/candles')):
+    data = load(root / (event['symbol'] + '.z'))
+    frame = event['frame']
+    bars = frame_bars(data, frame, event['updated'])
+    if not bars:
+        raise ValueError('No closed timeframe candles')
+    step = TF[frame]
+    start = event.get('start', event['ready'])
+    selected = [b for b in bars if start - 14 * step <= b.t <= event['updated']]
+    selected = selected[-48:]
+    if not selected:
+        raise ValueError('Setup candles have rolled out of cache')
+    lv, signal = event['levels'], event['signal']
+    levels = [('POINT A', signal['point_a'], GOLD),
+              ('OLD SWING', signal['old'], MUTED),
+              ('CHoCH', signal['broken'], BLUE),
+              ('ENTRY', lv['entry'], GREEN),
+              ('STOP', lv['sl'], RED),
+              ('TARGET', lv['tp'], GREEN)]
+    image = Image.new('RGB', (1080, 850), BG)
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((38, 35, 1042, 815), 24, PANEL, STROKE, 2)
+    side = 'LONG' if event['side'] == 1 else 'SHORT'
+    symbol = event['symbol'].removesuffix('_USDT')
+    draw.text((65, 60), f'DARK SYSTEM  /  {frame.upper()}  /  {side}', font=font(22, True), fill=GOLD)
+    draw.text((65, 96), '$' + symbol, font=font(46, True), fill=WHITE)
+    draw.text((1014, 80), event['status'].upper(), font=font(23, True), fill=GREEN if event['status'] in ('Ready', 'TP') else RED, anchor='ra')
+    stamp = datetime.fromtimestamp(event['updated'], PHT).strftime('%d %b %Y  %H:%M PHT')
+    draw.text((1014, 117), stamp, font=font(17, False), fill=MUTED, anchor='ra')
+    draw.rounded_rectangle((58, 164, 1022, 606), 14, '#0b1724', STROKE, 2)
+    left, right, top, bottom = 83, 760, 203, 566
+    points = [value for _, value, _ in levels]
+    points.extend(p for b in selected for p in (b.h, b.l))
+    low, high = min(points), max(points)
+    pad = (high - low or high * .01) * .08
+    def y(value):
+        return bottom - (value - low + pad) / (high - low + 2 * pad) * (bottom - top)
+    def x(index):
+        return left + (index + .5) * (right - left) / len(selected)
+    for n in range(5):
+        yy = top + n * (bottom - top) / 4
+        draw.line((left, yy, right, yy), fill=STROKE, width=2)
+    candle_width = max(3, min(14, (right - left) / len(selected) * .58))
+    for index, bar in enumerate(selected):
+        xx = x(index)
+        color = GREEN if bar.c >= bar.o else RED
+        draw.line((xx, y(bar.h), xx, y(bar.l)), fill=color, width=2)
+        draw.rectangle((xx - candle_width / 2, y(max(bar.o, bar.c)),
+                        xx + candle_width / 2, max(y(min(bar.o, bar.c)), y(max(bar.o, bar.c)) + 2)), fill=color)
+    for label, stamp, color in (('A', signal.get('point_a_time', start), GOLD),
+                                ('CHoCH', signal.get('choch_time', event['ready'] - 300), BLUE)):
+        candle = stamp // step * step
+        index = next((i for i, bar in enumerate(selected) if bar.t == candle), None)
+        if index is not None:
+            xx = x(index)
+            draw.line((xx, top, xx, bottom), fill=color, width=2)
+            draw.text((xx + 5, top + 5), label, font=font(14, True), fill=color)
+    labels = sorted([(y(value), name, value, color) for name, value, color in levels])
+    previous = top - 30
+    for index, (actual, name, value, color) in enumerate(labels):
+        position = min(bottom - (len(labels) - index - 1) * 31, max(actual, previous + 31))
+        previous = position
+        draw.line((left, actual, right, actual), fill=color, width=2)
+        draw.line((right, actual, right + 12, position), fill=color, width=2)
+        draw.text((right + 19, position - 11), name, font=font(14, True), fill=color)
+        draw.text((right + 19, position + 7), price(value), font=font(16, True), fill=WHITE)
+    draw.text((left, 580), datetime.fromtimestamp(selected[0].t, PHT).strftime('%d %b %H:%M'), font=font(15, False), fill=MUTED)
+    draw.text((right, 580), datetime.fromtimestamp(selected[-1].t + step, PHT).strftime('%d %b %H:%M'), font=font(15, False), fill=MUTED, anchor='ra')
+    columns = [('POINT A', signal['point_a']), ('OLD SWING', signal['old']),
+               ('CHoCH', signal['broken']), ('ENTRY', lv['entry']),
+               ('SL', lv['sl']), ('TP', lv['tp'])]
+    for index, (label, value) in enumerate(columns):
+        col, row = index % 3, index // 3
+        xx, yy = 60 + col * 320, 630 + row * 76
+        draw.text((xx, yy), label, font=font(15, True), fill=MUTED)
+        draw.text((xx, yy + 23), price(value), font=font(22, True), fill=WHITE)
+    draw.text((1014, 790), 'MEXC paper trading  ·  Not financial advice', font=font(14, False), fill=MUTED, anchor='ra')
+    buffer = BytesIO()
+    image.save(buffer, format='PNG', optimize=True)
+    return buffer.getvalue()
+
+
+def attachments(events):
+    files = []
+    for index, event in enumerate(events):
+        try:
+            png = render(event)
+            if len(png) <= 900_000:
+                files.append((f"dark-{index + 1}-{event['symbol']}.png", png))
+        except Exception as exc:
+            logging.warning('Dark System chart unavailable for %s (%s)',
+                            event.get('symbol'), type(exc).__name__)
+    return files

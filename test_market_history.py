@@ -23,4 +23,17 @@ class History(unittest.TestCase):
                 data=update(root,'BTC_USDT')
                 self.assertEqual(data,load(root/'BTC_USDT.z'))
                 self.assertEqual(data,update(root,'BTC_USDT'))
-                self.assertEqual(get.call_count,4)
+                self.assertEqual(get.call_count,5)
+                self.assertIn('1h',data)
+
+    def test_optional_1h_failure_keeps_other_frames_scanning(self):
+        def fixture(sym,tf,start,now):
+            if tf=='1h':
+                raise OSError('temporary feed failure')
+            s=TF[tf]
+            return [Bar(t,2,3,1,2) for t in range(start,now+1,s)]
+        with tempfile.TemporaryDirectory() as tmp, patch('market_history.fetch',side_effect=fixture):
+            with patch('market_history.time.time',return_value=1800000001):
+                data=update(Path(tmp),'BTC_USDT')
+        self.assertEqual(data['1h'],[])
+        self.assertTrue(data['4h'])

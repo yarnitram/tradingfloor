@@ -14,17 +14,17 @@ FIB=Decimal('0.382')
 REWARD=Decimal('2.85')
 
 
-def closed_higher(five, frame):
+def closed_higher(five, frame, source_step=300):
     step=TF[frame]
-    count=step//300
+    count=step//source_step
     groups={}
     for bar in five:
         groups.setdefault(bar.t//step*step,[]).append(bar)
     out=[]
     for start,group in sorted(groups.items()):
         if (len(group)==count and group[0].t==start and
-                group[-1].t+300==start+step and
-                all(b.t+300==group[i+1].t for i,b in enumerate(group[:-1]))):
+                group[-1].t+source_step==start+step and
+                all(b.t+source_step==group[i+1].t for i,b in enumerate(group[:-1]))):
             out.append(Bar(start,group[0].o,max(b.h for b in group),
                            min(b.l for b in group),group[-1].c))
     return out
@@ -61,10 +61,11 @@ def plan(point_a,broken,side,tick):
     return dict(entry=float(entry),sl=float(stop),tp=float(target))
 
 
-def scan_frame(five,frame,now):
+def scan_frame(five,frame,now,higher=None):
     step=TF[frame]
     bars=[b for b in five if b.t+300<=now]
-    pivots=swings(closed_higher(bars,frame),step)
+    context=[b for b in higher if b.t+step<=now] if higher is not None else closed_higher(bars,frame)
+    pivots=swings(context,step)
     latest={1:None,-1:None}
     active={1:None,-1:None}
     used=set()
@@ -88,7 +89,7 @@ def scan_frame(five,frame,now):
                     continue
                 used.add(key)
                 active[side]=dict(start=bar.t,pivot=old,broken=opposite,
-                                  point_a=bar.l if side==1 else bar.h)
+                                  point_a=bar.l if side==1 else bar.h,point_a_time=bar.t)
                 continue
             if bar.t-candidate['start']>=WAIT:
                 active[side]=None
@@ -97,6 +98,7 @@ def scan_frame(five,frame,now):
             extended=side*(extreme-candidate['point_a'])<0
             if extended:
                 candidate['point_a']=extreme
+                candidate['point_a_time']=bar.t
             broken=candidate['broken'][1]
             crossed=bar.h>broken if side==1 else bar.l<broken
             if not crossed:
@@ -114,11 +116,18 @@ def scan_frame(five,frame,now):
                                frame=frame,side=side,start=candidate['start'],
                                ready=ready,expires=ready+WAIT,levels=levels,
                                signal=dict(kind='CHoCH',point_a=candidate['point_a'],
-                                           old=candidate['pivot'][1],broken=broken,
+                                           point_a_time=candidate['point_a_time'],
+                                           old=candidate['pivot'][1],old_time=candidate['pivot'][0],
+                                           broken=broken,broken_time=candidate['broken'][0],
+                                           choch_time=bar.t,
                                            break_type='wick-or-close'),
                                status='Ready',updated=ready))
     return output
 
 
-def scan(five,now):
-    return [row for frame in FRAMES for row in scan_frame(five,frame,now)]
+def scan(five,now,higher=None):
+    higher=higher or {}
+    one=closed_higher([b for b in higher.get('1h',[]) if b.t+TF['1h']<=now],
+                      '2h',TF['1h']) if higher.get('1h') else None
+    sources={'1h':higher.get('1h'),'2h':one,'4h':higher.get('4h')}
+    return [row for frame in FRAMES for row in scan_frame(five,frame,now,sources[frame])]

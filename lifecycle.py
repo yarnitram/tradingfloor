@@ -78,9 +78,22 @@ def line(t):
         stamp=datetime.fromtimestamp(t['updated'],PHT).strftime('%d %b %H:%M')
         result=f" {t['R']:+.2f}R" if 'R' in t else ''
         signal=t['signal']
+        risk=abs(lv['entry']-lv['sl'])
+        rr=abs(lv['tp']-lv['entry'])/risk if risk else 0
+        start=datetime.fromtimestamp(signal.get('point_a_time',t['start']),PHT).strftime('%d %b %H:%M')
+        ready=datetime.fromtimestamp(t['ready'],PHT).strftime('%d %b %H:%M')
+        fill=(f" · Filled {datetime.fromtimestamp(t['fill'],PHT).strftime('%d %b %H:%M')} PHT"
+              if t.get('fill') else '')
+        note={'Ready':'Waiting for the 0.382 limit entry.',
+              'Open':'Limit entry filled; tracking stop and target.',
+              'TP':'Paper target reached.', 'SL':'Paper stop reached.',
+              'Expired':'Limit entry was not filled before expiry.',
+              'Ambiguous':'Stop and target ordering cannot be resolved from this 5m candle.',
+              'Gap':'A candle gap prevented reliable status tracking.'}.get(t['status'],'')
         return (f"**Dark System · {direction} {symbol} · {t['frame'].upper()}** · {t['status']}{result} · {stamp} PHT\n"
-                f"Point A {price(signal['point_a'])} · Old swing {price(signal['old'])} · CHoCH {price(signal['broken'])}\n"
-                f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · paper only")
+                f"Point A {price(signal['point_a'])} at {start} · Old swing {price(signal['old'])} · CHoCH {price(signal['broken'])} at {ready} PHT\n"
+                f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · R:R 1 : {rr:.2f}{fill}\n"
+                f"{note} · [Chart and paper journal](https://13.229.106.189/sweep)")
     sweep=''
     if '_sweep' in t:
         sweep=' · Sweep '+('low ' if t['side']==1 else 'high ')+price(t['_sweep'])

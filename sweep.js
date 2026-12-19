@@ -20,9 +20,11 @@ function render(page){
  status.textContent=page.completed?('Last full scan '+date(page.completed)+' · '+page.scanned+' pairs · '+page.failures+' unavailable'):'First scan in progress · '+(page.scanned||0)+' pairs checked'
  status.className='status '+(age!=null&&age<600?'good':age!=null&&age>=600?'bad':'')
  const frames=$('frames');frames.replaceChildren()
+ $('scanCoverage').textContent=page.scan_pairs==null?'Scanning all discovered futures across 1H, 2H and 4H.':
+   'Last full search: '+number(page.scan_pairs)+' futures pairs checked on every timeframe. Zero matches means the rules found no qualifying setup in the cached window.'
  for(const f of page.frames||[]){
   const row=document.createElement('tr'),w=f.TP||0,l=f.SL||0
-  for(const value of [f.frame.toUpperCase(),['Ready','Open','TP','SL','Expired','Ambiguous','Gap'].reduce((n,k)=>n+(f[k]||0),0),
+  for(const value of [f.frame.toUpperCase(),page.matches?.[f.frame]??'—',['Ready','Open','TP','SL','Expired','Ambiguous','Gap'].reduce((n,k)=>n+(f[k]||0),0),
     f.Ready||0,f.Open||0,w,l,f.Expired||0,w+l?number(100*w/(w+l))+'%':'—',number(f.gross),number(f.net)])cell(row,value)
   frames.append(row)
  }
@@ -68,14 +70,19 @@ async function selectSetup(trade){
 }
 
 function drawChart(trade,all){
- const canvas=$('setupChart'),width=Math.max(420,canvas.clientWidth),height=380,dpr=window.devicePixelRatio||1
+ const canvas=$('setupChart'),width=Math.max(420,canvas.clientWidth),height=460,dpr=window.devicePixelRatio||1
  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr)
  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr)
- const pivot=all.findIndex(b=>b[0]>=trade.ready)
- const center=pivot>=0?pivot:all.length-1
- const bars=all.slice(Math.max(0,center-48),Math.min(all.length,center+72))
+ const first=all.findIndex(b=>b[0]>=trade.start)
+ const ready=all.findIndex(b=>b[0]>=trade.ready-300)
+ if(first<0||ready<0){
+  $('setupMeta').textContent+=' · Setup candles have rolled out of the 5m cache'
+  ctx.fillStyle='#a9bfd5';ctx.font='14px system-ui';ctx.fillText('Setup candles are no longer in the 5m cache.',20,40)
+  return
+ }
+ const bars=all.slice(Math.max(0,first-12),Math.min(all.length,ready+37))
  if(!bars.length)return
- const left=16,right=width-122,top=20,bottom=height-28
+ const left=24,right=width-128,top=24,bottom=height-38
  const levels=[['POINT A',trade.signal.point_a,'#f9c45e'],['OLD SWING',trade.signal.old,'#829bb3'],
   ['CHoCH',trade.signal.broken,'#8db6ff'],
   ['ENTRY',trade.levels.entry,'#4fe0bc'],['SL',trade.levels.sl,'#ff8c89'],['TP',trade.levels.tp,'#4fe0bc']]
@@ -85,8 +92,14 @@ function drawChart(trade,all){
  const x=i=>left+(i+.5)*(right-left)/bars.length
  ctx.strokeStyle='#22384b';ctx.lineWidth=1
  for(let i=0;i<5;i++){const yy=top+i*(bottom-top)/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke()}
- const readyIndex=bars.findIndex(b=>b[0]>=trade.ready)
- if(readyIndex>=0){ctx.strokeStyle='#708aa0';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x(readyIndex),top);ctx.lineTo(x(readyIndex),bottom);ctx.stroke();ctx.setLineDash([])}
+ const markers=[['POINT A',trade.signal?.point_a_time??trade.start,'#f9c45e'],
+   ['CHoCH',trade.signal?.choch_time??trade.ready-300,'#8db6ff']]
+ for(const [label,time,color] of markers){
+  const index=bars.findIndex(b=>b[0]>=time)
+  if(index<0)continue
+  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x(index),top);ctx.lineTo(x(index),bottom);ctx.stroke();ctx.setLineDash([])
+  ctx.font='bold 10px system-ui';ctx.fillText(label,Math.min(x(index)+4,right-55),top+12)
+ }
  const candleWidth=Math.max(2,Math.min(8,(right-left)/bars.length*.55))
  for(let i=0;i<bars.length;i++){
   const b=bars[i],shade=b[4]>=b[1]?'#4fe0bc':'#ff8c89',xx=x(i)

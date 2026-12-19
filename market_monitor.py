@@ -107,7 +107,7 @@ def analyze(data, now, collect=False, since=0):
                 active=active)
     if collect:
         result['_milestones']=result_events
-        result['_sweep_candidates']=sweep_choch.scan(five,now)
+        result['_sweep_candidates']=sweep_choch.scan(five,now,data)
         return result,candidates,five
     return result
 
@@ -177,7 +177,8 @@ class View(BaseHTTPRequestHandler):
                 page=dict(now=int(time.time()),journal=HEALTH.get('sweep_journal'),
                           frames=HEALTH.get('sweep_frames',[]),
                           completed=HEALTH.get('completed'),failures=HEALTH.get('failures'),
-                          scanned=HEALTH.get('done'),discord=False)
+                          scanned=HEALTH.get('done'),scan_pairs=HEALTH.get('sweep_scanned'),
+                          matches=HEALTH.get('sweep_matches',{}),discord=bool(os.getenv(routing.DARK)))
             body=json.dumps(page,allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
         elif self.path.split('?')[0] in ('/replay.json','/replay.csv'):
@@ -337,6 +338,7 @@ def serve():
         cpu_start=time.process_time()
         failures=0
         events=[]
+        sweep_matches={frame:0 for frame in sweep_choch.FRAMES}
         with ThreadPoolExecutor(max_workers=6) as pool:
             futures={pool.submit(examine,s,since):s for s in order}
             for i,f in enumerate(as_completed(futures),1):
@@ -344,6 +346,8 @@ def serve():
                 row,candidates,bars=f.result()
                 pending=row.pop('_milestones',[])
                 sweep_candidates=row.pop('_sweep_candidates',[])
+                for candidate in sweep_candidates:
+                    sweep_matches[candidate['frame']]+=1
                 if bars:
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
                     dark_changes=journal.record(db,sweep_cohort,sym,sweep_candidates,bars,row['asof'])
@@ -382,6 +386,7 @@ def serve():
         timing=history(db,(finished,finished-started,cpu,len(pairs),failures))
         with LOCK:
             HEALTH.update(journal=stats,sweep_journal=sweep_stats,sweep_frames=sweep_frames,
+                          sweep_matches=sweep_matches,sweep_scanned=len(pairs)-failures,
                           timing=timing,cpu_seconds=cpu,
                           completed=finished,seconds=finished-started,failures=failures)
         print('Cycle',len(pairs),'pairs',failures,'unavailable',finished-started,'seconds',TICKERS.snapshot()[1],flush=True)

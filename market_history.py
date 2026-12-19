@@ -125,7 +125,7 @@ def update(root,symbol):
     path = root/(symbol+'.z')
     old = load(path)
     data = {}
-    for tf in ('5m','15m','4h'):
+    for tf in ('5m','15m','1h','4h'):
         now = int(time.time())
         sec = TF[tf]
         recent = old.get(tf,[])
@@ -140,9 +140,21 @@ def update(root,symbol):
             data[tf]=merge(recent,fetch(symbol,tf,since,now),tf,now)
         except ValueError as exc:
             if recent and 'Missing candles' in str(exc):
-                data[tf]=merge([],fetch(symbol,tf,boundary-899*sec,now),tf,now)
-            else:
+                try:
+                    data[tf]=merge([],fetch(symbol,tf,boundary-899*sec,now),tf,now)
+                    continue
+                except Exception:
+                    if tf!='1h':
+                        raise
+            elif tf!='1h':
                 raise
+            data[tf]=recent
+            logging.warning('Optional 1h history unavailable for %s; using 5m context',symbol)
+        except Exception:
+            if tf!='1h':
+                raise
+            data[tf]=recent
+            logging.warning('Optional 1h history unavailable for %s; using 5m context',symbol)
     tmp=path.with_suffix('.partial')
     tmp.write_bytes(zlib.compress(json.dumps(data,separators=(',',':')).encode(),1))
     tmp.replace(path)
