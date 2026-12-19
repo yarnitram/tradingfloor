@@ -1,5 +1,6 @@
 {
     auto_https disable_redirects
+    default_sni <PUBLIC_IPV4>
 }
 
 https://<PUBLIC_IPV4> {
