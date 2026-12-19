@@ -17,6 +17,7 @@ import strategy_lab
 import historical_lab
 import discord_routes as routing
 import body_atr
+import sweep_choch
 import fresh_start
 import urllib.parse
 from contextlib import closing
@@ -85,6 +86,7 @@ def analyze(data, now, collect=False, since=0):
                 active=active)
     if collect:
         result['_milestones']=result_events
+        result['_sweep_candidates']=sweep_choch.scan(five,now)
         return result,candidates,five
     return result
 
@@ -245,6 +247,8 @@ def serve():
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
     cohort=journal.initialize(db,CONFIG,int(time.time()))
+    sweep_cohort=journal.initialize(db,{'engine':'sweep_choch','version':1,
+                                         'frames':sweep_choch.FRAMES,'reward':2.85},int(time.time()))
     body_atr.rescore(db,cohort[0],CACHE)
     routes=routing.routes(cohort[0])
     delivery='Waiting' if routes else 'Off'
@@ -252,7 +256,8 @@ def serve():
     for bucket in set(routes.values())|{scope}:
         init_delivery(db,bucket)
     with LOCK:
-        HEALTH.update(since=since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),discord=delivery)
+        HEALTH.update(since=since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
+                      sweep_journal=journal.report(db,sweep_cohort,int(time.time())),discord=delivery)
         BOOK.update((s,body_atr.restore(body)) for s,body in db.execute('SELECT * FROM latest'))
     alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope,routes=routes) if delivery!='Off' else None
     if alerts:
@@ -297,8 +302,10 @@ def serve():
                 sym=futures.pop(f)
                 row,candidates,bars=f.result()
                 pending=row.pop('_milestones',[])
+                sweep_candidates=row.pop('_sweep_candidates',[])
                 if bars:
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
+                    journal.record(db,sweep_cohort,sym,sweep_candidates,bars,row['asof'])
                     pending=[t for t in pending if (t['status'] if t['status'] in
                              ('Confirmed',*routing.WATCH_STAGES) else routing.RESULTS) in routes]
                     events.extend(routing.events(db,cohort[0],sym,pending,changes))
@@ -322,11 +329,12 @@ def serve():
                     events.clear()
         db.commit()
         stats=journal.report(db,cohort,int(time.time()))
+        sweep_stats=journal.report(db,sweep_cohort,int(time.time()))
         finished=int(time.time())
         cpu=round(time.process_time()-cpu_start,2)
         timing=history(db,(finished,finished-started,cpu,len(pairs),failures))
         with LOCK:
-            HEALTH.update(journal=stats,timing=timing,cpu_seconds=cpu,
+            HEALTH.update(journal=stats,sweep_journal=sweep_stats,timing=timing,cpu_seconds=cpu,
                           completed=finished,seconds=finished-started,failures=failures)
         print('Cycle',len(pairs),'pairs',failures,'unavailable',finished-started,'seconds',TICKERS.snapshot()[1],flush=True)
         time.sleep(max(2,(started//300+1)*300+5-finished))

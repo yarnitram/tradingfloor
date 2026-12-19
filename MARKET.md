@@ -2,6 +2,12 @@
 
 Use Python 3.11+ with requirements-market.txt. Run python market_history.py once to seed a separate cache under data/market-v2, then python market_monitor.py from the same working directory. The seed is optional. Keep one writer per cache. Debian service settings are in tfmarket.service. Use SSH local forwarding to 127.0.0.1:8789. The scanner itself has no public listener or order integration.
 
+## Sweep → CHoCH paper strategy
+
+Market Watch also runs a separate forward paper journal for 1H, 2H and 4H Point A setups. The higher candles are assembled from already cached closed 5m bars, so this adds no exchange requests. An old high or low is a strict swing with five full candles on either side; the swing becomes available only when the five right-hand candles close. Point A first wicks beyond the latest confirmed swing. A later closed 5m candle can confirm CHoCH by wick or close beyond the latest confirmed opposite swing. The Point A extreme is updated until CHoCH; if a new extreme and CHoCH happen within the same 5m candle, the setup is skipped because their order is unknown.
+
+The paper limit is the 0.382 retracement from the broken swing toward Point A. The stop is one observed price tick beyond Point A and the target is 2.85 times initial risk. Price precision is inferred from the latest 200 closed 5m bars. CHoCH must occur within 24 hours of Point A, and an unfilled limit expires 24 hours after CHoCH. Filling starts with the next 5m candle. The separate journal starts forward when this release first runs; earlier cached candles supply swing context but do not create past paper entries. Its summary and latest 50 updates appear in the Sweep → CHoCH panel. It sends no Discord alerts and does not affect CRT rules or their webhook routing.
+
 ## Optional public IP dashboard access
 
 Keep the scanner bound to `127.0.0.1:8789`. A separate Caddy reverse proxy serves the dashboard publicly on HTTPS port 443 without a login. The template in `deploy/Caddyfile.public-ip.example` uses a Let's Encrypt short-lived certificate for a public IP address. Replace the public IP in the private VPS Caddyfile. Open TCP 443 in the Lightsail IPv4 firewall; do not expose 8789. Confirm the public URL returns 200 over verified HTTPS. Anyone with the address can view the dashboard. A static Lightsail IP avoids losing the address and certificate after a stop/start. SSH forwarding remains an alternative.

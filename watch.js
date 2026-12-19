@@ -379,6 +379,23 @@ function showJournal({journal:j,discord,completed,discord_at,discord_queue,disco
   cell(list,'div',[date(t.updated),t.symbol,side(t.side),t.status,'Entry '+fmt(v.entry),'SL '+fmt(v.sl),'TP '+fmt(v.tp),t.R==null?'':fmt(t.R)+'R'].filter(Boolean).join(' · '),t.status==='TP'?'up':t.status==='SL'?'down':'')
  }
 }
+let lastSweep=''
+function showSweepJournal({sweep_journal:j,completed}){
+ if(!j||lastSweep===completed)return
+ lastSweep=completed
+ const c=j.counts,w=c.TP||0,l=c.SL||0
+ $('sweepTitle').textContent='Sweep → CHoCH paper · '+(w+l)+' resolved · '+(j.rate==null?'Win rate pending':j.rate+'% wins')
+ $('sweepStats').textContent=['Ready','Open','TP','SL','Expired','Ambiguous','Gap'].map(k=>k+' '+(c[k]||0)).join(' · ')+' · '+fmt(j.gross)+'R gross · since '+date(j.start)+' UTC'
+ const list=$('sweepRows')
+ list.replaceChildren()
+ if(!j.recent.length)list.textContent='Waiting for a new paper setup.'
+ for(const t of j.recent){
+  const v=t.levels,s=t.signal||{}
+  cell(list,'div',[date(t.updated),t.symbol,t.frame?.toUpperCase(),side(t.side),t.status,
+    'A '+fmt(s.point_a),'Swing '+fmt(s.old),'CHoCH '+fmt(s.broken),
+    'Entry '+fmt(v.entry),'SL '+fmt(v.sl),'TP '+fmt(v.tp),t.R==null?'':fmt(t.R)+'R'].filter(Boolean).join(' · '),t.status==='TP'?'up':t.status==='SL'?'down':'')
+ }
+}
 let lastScan=0
 function showScanner(h,rows,now){
  const s=h.timing||{count:0,recent:[]}
@@ -474,6 +491,7 @@ async function poll(){
   if(lastPoll&&now-lastPoll>30)primed=false
   showScanner(health,rows,now)
   showJournal(health)
+  showSweepJournal(health)
   lastPoll=now;transitions(good);updateList()
  }catch(e){$('health').textContent='Disconnected';$('warn').textContent='Snapshot unavailable. Displayed values are stale.';console.error(e)}
  finally{setTimeout(poll,5000)}

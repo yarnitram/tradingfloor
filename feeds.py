@@ -2,7 +2,8 @@ import json, math, time, urllib.request, urllib.error, ssl, logging, http.client
 from engine import Bar, TF
 
 MEXC={'1m':'Min1','5m':'Min5','15m':'Min15','1h':'Min60','4h':'Hour4','1d':'Day1','1w':'Week1'}
-BYBIT=dict(zip(TF,['1','5','15','60','240','D','W']))
+BYBIT={'1m':'1','5m':'5','15m':'15','1h':'60','2h':'120',
+       '4h':'240','1d':'D','1w':'W'}
 
 def get(url):
     with urllib.request.urlopen(url,timeout=12) as response:
