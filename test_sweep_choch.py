@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 
-from engine import Bar
+from engine import Bar, TF
 import paper_journal as journal
 import sweep_choch as sweep
 from sweep_audit import replay_symbol
@@ -16,17 +16,27 @@ class SweepChoch(unittest.TestCase):
         self.assertEqual((long['entry'],long['sl']),(.09248,.06746))
         self.assertAlmostEqual((long['tp']-long['entry'])/(long['entry']-long['sl']),2.85,delta=.001)
 
-    def fixture(self):
+    def fixture(self,frame='1h'):
         five=[]
+        count=TF[frame]//300
         for hour in range(16):
-            for sub in range(12):
+            for sub in range(count):
                 high,low=105,95
                 if hour==6 and sub==0: high=120
                 if hour==8 and sub==0: low=90
                 if hour==14 and sub==0: high=121
                 if hour==14 and sub==1: low=89
-                five.append(Bar(hour*3600+sub*300,100,high,low,100))
+                five.append(Bar(hour*TF[frame]+sub*300,100,high,low,100))
         return five
+
+    def test_all_three_timeframes_find_the_same_pattern(self):
+        for frame in sweep.FRAMES:
+            with self.subTest(frame=frame):
+                five=self.fixture(frame)
+                ready=14*TF[frame]+600
+                setups=sweep.scan_frame(five,frame,ready)
+                self.assertEqual(len(setups),1)
+                self.assertEqual((setups[0]['frame'],setups[0]['ready']),(frame,ready))
 
     def test_swing_is_revealed_only_after_five_right_candles(self):
         five=self.fixture()
