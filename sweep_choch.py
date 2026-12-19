@@ -70,8 +70,7 @@ def scan_frame(five,frame,now):
     used=set()
     output=[]
     cursor=0
-    tick=price_tick(bars)
-    for bar in bars:
+    for index,bar in enumerate(bars):
         while cursor<len(pivots) and pivots[cursor][0]<=bar.t:
             _,side,stamp,level=pivots[cursor]
             latest[side]=(stamp,level)
@@ -107,7 +106,7 @@ def scan_frame(five,frame,now):
             if extended or side*(broken-candidate['point_a'])<=0:
                 continue
             try:
-                levels=plan(candidate['point_a'],broken,side,tick)
+                levels=plan(candidate['point_a'],broken,side,price_tick(bars[max(0,index-199):index+1]))
             except ValueError:
                 continue
             ready=bar.t+300

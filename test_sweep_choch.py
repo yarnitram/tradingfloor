@@ -4,6 +4,7 @@ import unittest
 from engine import Bar
 import paper_journal as journal
 import sweep_choch as sweep
+from sweep_audit import replay_symbol
 
 
 class SweepChoch(unittest.TestCase):
@@ -47,6 +48,20 @@ class SweepChoch(unittest.TestCase):
         journal.record(db,other,'DEMO_USDT',[candidate],[],candidate['ready'])
         self.assertEqual(journal.report(db,other,candidate['ready'])['counts'],{'Ready':1})
         self.assertEqual(journal.report(db,crt,candidate['ready'])['counts'],{})
+
+    def test_future_price_precision_does_not_change_a_ready_setup(self):
+        five=self.fixture()
+        ready=14*3600+600
+        original=sweep.scan_frame(five,'1h',ready)[0]['levels']
+        later=five+[Bar(16*3600,100,105.00001,95,100)]
+        self.assertEqual(sweep.scan_frame(later,'1h',16*3600+300)[0]['levels'],original)
+
+    def test_read_only_replay_follows_the_paper_fill_rule(self):
+        five=self.fixture()
+        before=list(five)
+        rows=replay_symbol('DEMO_USDT',five)
+        self.assertEqual([(t['frame'],t['status']) for t in rows],[('1h','Open')])
+        self.assertEqual(five,before)
 
 
 if __name__=='__main__':

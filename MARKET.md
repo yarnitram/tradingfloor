@@ -8,6 +8,8 @@ Market Watch also runs a separate forward paper journal for 1H, 2H and 4H Point 
 
 The paper limit is the 0.382 retracement from the broken swing toward Point A. The stop is one observed price tick beyond Point A and the target is 2.85 times initial risk. Price precision is inferred from the latest 200 closed 5m bars. CHoCH must occur within 24 hours of Point A, and an unfilled limit expires 24 hours after CHoCH. Filling starts with the next 5m candle. The separate journal starts forward when this release first runs; earlier cached candles supply swing context but do not create past paper entries. Its summary and latest 50 updates appear in the Sweep → CHoCH panel. It sends no Discord alerts and does not affect CRT rules or their webhook routing.
 
+Run `python sweep_audit.py --root data/market-v2` for a read-only replay of the cached 5m window across the discovered futures markets. The audit reports separate setup counts and realized gross and estimated net R. It does not write to either paper journal or send alerts. Its short cached window is not a performance estimate for future trades.
+
 ## Optional public IP dashboard access
 
 Keep the scanner bound to `127.0.0.1:8789`. A separate Caddy reverse proxy serves the dashboard publicly on HTTPS port 443 without a login. The template in `deploy/Caddyfile.public-ip.example` uses a Let's Encrypt short-lived certificate for a public IP address. Replace the public IP in the private VPS Caddyfile. Open TCP 443 in the Lightsail IPv4 firewall; do not expose 8789. Confirm the public URL returns 200 over verified HTTPS. Anyone with the address can view the dashboard. A static Lightsail IP avoids losing the address and certificate after a stop/start. SSH forwarding remains an alternative.
