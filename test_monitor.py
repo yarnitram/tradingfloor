@@ -3,6 +3,8 @@ from unittest.mock import patch
 import json
 import sqlite3
 import threading
+import tempfile
+from pathlib import Path
 import urllib.request
 from http.server import ThreadingHTTPServer
 from engine import Bar, scan
@@ -12,6 +14,32 @@ from feeds import demo
 
 
 class Monitor(unittest.TestCase):
+    def test_dark_search_reaches_older_journal_rows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            db=sqlite3.connect(root/'signals.db')
+            db.execute('CREATE TABLE paper(k TEXT,symbol TEXT,setup TEXT,status TEXT,cursor INTEGER,body TEXT)')
+            for i in range(60):
+                frame='4h' if i==0 else '1h'
+                trade=dict(symbol='DEMO_USDT' if i==0 else 'OTHER_USDT',
+                           frame=frame,status='Ready',updated=i)
+                db.execute('INSERT INTO paper VALUES (?,?,?,?,?,?)',
+                           ('dark','DEMO_USDT' if i==0 else 'OTHER_USDT',str(i),'Ready',i,json.dumps(trade)))
+            db.commit();db.close()
+            server=ThreadingHTTPServer(('127.0.0.1',0),View)
+            server.sweep_cohort='dark'
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            try:
+                with patch('market_monitor.STATE',root):
+                    base=f'http://127.0.0.1:{server.server_address[1]}'
+                    with urllib.request.urlopen(base+'/sweep/trades.json?frame=4h&q=DEMO') as response:
+                        page=json.load(response)
+                self.assertEqual(page['count'],1)
+                self.assertEqual(page['rows'][0]['symbol'],'DEMO_USDT')
+            finally:
+                server.shutdown();server.server_close()
+
     def test_sweep_frame_totals_are_separate_from_crt(self):
         import paper_journal as journal
         db=sqlite3.connect(':memory:')
@@ -33,6 +61,8 @@ class Monitor(unittest.TestCase):
         base=f'http://127.0.0.1:{server.server_address[1]}'
         with patch('market_monitor.HEALTH',{'sweep_journal':{'counts':{'Ready':2}},
                                             'sweep_frames':[{'frame':'1h','Ready':2}],
+                                            'sweep_matches':{'1h':3,'2h':1,'4h':0},
+                                            'sweep_scanned':641,
                                             'done':642,'completed':100,'failures':1}):
             with urllib.request.urlopen(base+'/sweep') as response:
                 self.assertIn(b'Dark System',response.read())
@@ -42,6 +72,8 @@ class Monitor(unittest.TestCase):
                 page=json.load(response)
             self.assertEqual(page['journal']['counts'],{'Ready':2})
             self.assertEqual(page['frames'][0]['frame'],'1h')
+            self.assertEqual(page['matches']['4h'],0)
+            self.assertEqual(page['scan_pairs'],641)
             self.assertFalse(page['discord'])
             self.assertNotIn('rows',page)
 

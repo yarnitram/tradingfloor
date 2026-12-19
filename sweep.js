@@ -5,6 +5,9 @@ const cell=(row,value,cls)=>{const td=document.createElement('td');td.textConten
 let latest=null
 let selected=null
 const chartCache=new Map()
+let listed=[]
+let listedCount=0
+let searchSequence=0
 
 function render(page){
  latest=page
@@ -31,12 +34,10 @@ function render(page){
  showTrades()
 }
 
-function showTrades(){
+function drawTrades(entries,total){
+ listed=entries;listedCount=total
  const list=$('trades');list.replaceChildren()
- const entries=latest?.journal?.recent||[]
- const search=$('search').value.trim().toUpperCase(),frame=$('frame').value,phase=$('phase').value
- const shown=entries.filter(t=>(!search||t.symbol.includes(search))&&(!frame||t.frame===frame)&&(!phase||t.status===phase))
- for(const t of shown){
+ for(const t of entries){
   const row=document.createElement('tr'),v=t.levels||{},s=t.signal||{}
   row.tabIndex=0
   row.setAttribute('aria-selected',String(selected?.id===t.id&&selected?.symbol===t.symbol))
@@ -47,9 +48,25 @@ function showTrades(){
     cell(row,value,value===t.status&&t.status==='TP'?'up':value===t.status&&t.status==='SL'?'down':'')
   list.append(row)
  }
- $('coverage').textContent=shown.length+' shown · latest '+entries.length+' updates'
- $('empty').hidden=shown.length>0
- $('empty').textContent=entries.length?'No recent setups match these filters.':'Waiting for the first new paper setup.'
+ $('coverage').textContent=entries.length+' shown · '+number(total)+' matching journal setups'
+ $('empty').hidden=entries.length>0
+ $('empty').textContent='No paper setups match these filters yet.'
+}
+async function showTrades(){
+ const sequence=++searchSequence
+ const params=new URLSearchParams({q:$('search').value.trim(),frame:$('frame').value,status:$('phase').value})
+ try{
+  const response=await fetch('/sweep/trades.json?'+params,{cache:'no-store'})
+  if(!response.ok)throw Error('Journal search unavailable')
+  const page=await response.json()
+  if(sequence===searchSequence)drawTrades(page.rows,page.count)
+ }catch(error){
+  if(sequence===searchSequence){
+   drawTrades([],0)
+   $('coverage').textContent='Journal search unavailable · retrying'
+   $('empty').textContent='Could not load journal results. The next refresh will retry.'
+  }
+ }
 }
 for(const id of ['search','frame','phase'])$(id).addEventListener('input',showTrades)
 
@@ -58,14 +75,14 @@ async function selectSetup(trade){
  $('setupPanel').hidden=false
  $('setupTitle').textContent=trade.symbol+' · '+trade.frame.toUpperCase()+' · '+(trade.side===1?'Long':'Short')+' · '+trade.status
  $('setupMeta').textContent='Point A '+number(trade.signal?.point_a)+' · Old swing '+number(trade.signal?.old)+' · CHoCH '+number(trade.signal?.broken)+' · Entry '+number(trade.levels.entry)+' · SL '+number(trade.levels.sl)+' · TP '+number(trade.levels.tp)
- showTrades()
+ drawTrades(listed,listedCount)
  try{
-  if(!chartCache.has(trade.symbol)){
+  if(!chartCache.has(trade.symbol)||Date.now()-chartCache.get(trade.symbol).fetched>60000){
    const response=await fetch('/bars/'+encodeURIComponent(trade.symbol)+'/5m',{cache:'no-store'})
    if(!response.ok)throw Error('Candles unavailable')
-   chartCache.set(trade.symbol,(await response.json()).bars)
+   chartCache.set(trade.symbol,{bars:(await response.json()).bars,fetched:Date.now()})
   }
-  if(selected===trade)drawChart(trade,chartCache.get(trade.symbol))
+  if(selected===trade)drawChart(trade,chartCache.get(trade.symbol).bars)
  }catch(error){$('setupMeta').textContent+=' · Cached candles unavailable';$('setupChart').getContext('2d').clearRect(0,0,$('setupChart').width,$('setupChart').height)}
 }
 
@@ -75,7 +92,7 @@ function drawChart(trade,all){
  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr)
  const first=all.findIndex(b=>b[0]>=trade.start)
  const ready=all.findIndex(b=>b[0]>=trade.ready-300)
- if(first<0||ready<0){
+ if(first<0||ready<0||all[0][0]>trade.start){
   $('setupMeta').textContent+=' · Setup candles have rolled out of the 5m cache'
   ctx.fillStyle='#a9bfd5';ctx.font='14px system-ui';ctx.fillText('Setup candles are no longer in the 5m cache.',20,40)
   return
@@ -122,7 +139,7 @@ function drawChart(trade,all){
  }
  ctx.fillStyle='#8fa8c1';ctx.fillText(date(bars[0][0]),left,height-7);ctx.fillText(date(bars.at(-1)[0]),Math.max(left,right-130),height-7)
 }
-window.addEventListener('resize',()=>{if(selected&&chartCache.has(selected.symbol))drawChart(selected,chartCache.get(selected.symbol))})
+window.addEventListener('resize',()=>{if(selected&&chartCache.has(selected.symbol))drawChart(selected,chartCache.get(selected.symbol).bars)})
 
 async function refresh(){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000)

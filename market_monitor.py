@@ -181,6 +181,28 @@ class View(BaseHTTPRequestHandler):
                           matches=HEALTH.get('sweep_matches',{}),discord=bool(os.getenv(routing.DARK)))
             body=json.dumps(page,allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
+        elif self.path.split('?')[0]=='/sweep/trades.json':
+            try:
+                query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,
+                                            max_num_fields=3)
+                frame=query.get('frame',[''])[0]
+                status=query.get('status',[''])[0]
+                search=query.get('q',[''])[0].strip().upper()[:48]
+                if frame not in ('','1h','2h','4h') or status not in (
+                    '','Ready','Open','TP','SL','Expired','Ambiguous','Gap'):
+                    raise ValueError('Invalid filter')
+                with closing(sqlite3.connect((STATE/'signals.db').resolve().as_uri()+'?mode=ro',uri=True)) as reader:
+                    where="k=? AND (?='' OR json_extract(body,'$.frame')=?) AND (?='' OR status=?) AND instr(symbol,?)>0"
+                    params=(self.server.sweep_cohort,frame,frame,status,status,search)
+                    count=reader.execute('SELECT count(*) FROM paper WHERE '+where,params).fetchone()[0]
+                    rows=[json.loads(row[0]) for row in reader.execute(
+                        'SELECT body FROM paper WHERE '+where+
+                        " ORDER BY json_extract(body,'$.updated') DESC LIMIT 100",params)]
+                body=json.dumps(dict(count=count,rows=rows,limit=100),allow_nan=False,
+                                separators=(',',':')).encode()
+                mime='application/json'
+            except ValueError:
+                return self.send_error(400)
         elif self.path.split('?')[0] in ('/replay.json','/replay.csv'):
             try:
                 query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,
@@ -305,7 +327,7 @@ def serve():
     if dark_alerts:
         threading.Thread(target=dark_alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
-    server.cohort,server.scope=cohort[0],routes or scope
+    server.cohort,server.scope,server.sweep_cohort=cohort[0],routes or scope,sweep_cohort[0]
     threading.Thread(target=server.serve_forever,daemon=True).start()
     threading.Thread(target=TICKERS.run,daemon=True).start()
     inventory=json.loads(listing.read_text()) if listing.exists() else {}
