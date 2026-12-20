@@ -23,6 +23,10 @@ class Monitor(unittest.TestCase):
                 html=response.read().decode()
             self.assertIn('1D CRT',html)
             self.assertIn('15M CHoCH',html)
+            self.assertIn('data-tf="1d"',html)
+            self.assertIn('id="labPanel" hidden',html)
+            self.assertIn('window.CRT_MODE="1d"',html)
+            self.assertNotIn('data-tf="5m"',html)
         finally:
             server.shutdown();server.server_close()
 
@@ -126,3 +130,11 @@ class Monitor(unittest.TestCase):
         with patch('market_monitor.BOOK',{'X_USDT':dict(period=0,lo=10,hi=20,low=9,high=15)}), patch('market_monitor.TICKERS.snapshot',return_value=({'X_USDT':(500,14,13,21)},{})):
             self.assertEqual(snapshot(510)['rows'][0]['sweep'],'Two-sided')
             self.assertNotIn('sweep',snapshot(14401)['rows'][0])
+
+    def test_daily_range_uses_daily_tick_and_keeps_book_unchanged(self):
+        row=dict(asof=100,period=0,lo=10,hi=20,low=10,high=15,
+                 daily=dict(period=0,lo=8,hi=22,low=9,high=21,active=[]))
+        with patch('market_monitor.BOOK',{'X_USDT':row}), patch(
+                'market_monitor.TICKERS.snapshot',return_value=({'X_USDT':(500,14,7,23)},{})):
+            self.assertEqual(snapshot(510)['rows'][0]['daily']['sweep'],'Two-sided')
+        self.assertNotIn('sweep',row['daily'])

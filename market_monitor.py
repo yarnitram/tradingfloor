@@ -132,6 +132,17 @@ def snapshot(now):
             down=low is not None and low<row['lo']
             up=high is not None and high>row['hi']
             row['sweep']='Two-sided' if down and up else 'Low' if down else 'High' if up else 'Inside'
+        daily=dict(row['daily']) if row.get('daily') else None
+        if daily is not None:
+            row['daily']=daily
+        if daily and daily.get('period')==now//86400*86400 and daily.get('lo') is not None:
+            low,high=daily.get('low'),daily.get('high')
+            if tick and tick[0]>=daily['period']:
+                low=min(low,tick[2]) if low is not None else tick[2]
+                high=max(high,tick[3]) if high is not None else tick[3]
+            down=low is not None and low<daily['lo']
+            up=high is not None and high>daily['hi']
+            daily['sweep']='Two-sided' if down and up else 'Low' if down else 'High' if up else 'Inside'
         rows.append(row)
     return dict(now=now,stream=stream,health=health,rows=rows)
 
@@ -152,7 +163,7 @@ def chart_data(path):
 
 class View(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path=='/':
+        if self.path in ('/','/daily'):
             html=(ROOT/'market.html').read_text(encoding='utf8')
             folder=STATE/'research-body'
             for name in (*historical_lab.WINDOWS,'recent'):
@@ -162,6 +173,21 @@ class View(BaseHTTPRequestHandler):
                     html=re.sub(f'<option value="{name}">[^<]+</option>','',html)
             if not folder.exists():
                 html=html.replace('Forward + historical','Forward journal')
+            if self.path=='/daily':
+                html=html.replace('Market Watch · Trading Floor','1D CRT · Trading Floor')
+                html=html.replace('<h1>Market watch</h1>','<h1>1D CRT market watch</h1>')
+                html=html.replace('<a class="right up" href="/daily">Open 1D CRT ↗</a>',
+                                  '<a class="right up" href="/">Open 4H CRT ↗</a>')
+                html=html.replace('<div id="totals"></div>',
+                                  '<p class="muted">1H FVG/iFVG is context · 15M CHoCH creates a 0.382 limit setup · closed daily candles only</p><div id="totals"></div>')
+                html=html.replace('id="labPanel">','id="labPanel" hidden>')
+                html=html.replace('4H body / ATR','1D body / ATR').replace('prior 4H Wilder ATR','prior 1D Wilder ATR')
+                html=html.replace('<option>MSS</option>','')
+                html=html.replace('<button data-tf="4h" aria-pressed="true">4H</button><button data-tf="15m">15m</button><button data-tf="5m">5m</button>',
+                                  '<button data-tf="1d" aria-pressed="true">1D</button><button data-tf="1h">1H</button><button data-tf="15m">15m</button>')
+                html=html.replace('current 4H range','current 1D range')
+                html=html.replace('<script src="/watch.js"></script>',
+                                  '<script>window.CRT_MODE="1d"</script><script src="/watch.js"></script>')
             body=html.encode()
             mime='text/html'
         elif self.path=='/market.json':
@@ -173,9 +199,6 @@ class View(BaseHTTPRequestHandler):
         elif self.path=='/sweep.js':
             body=(ROOT/'sweep.js').read_bytes()
             mime='text/javascript'
-        elif self.path=='/daily':
-            body=(ROOT/'daily.html').read_bytes()
-            mime='text/html'
         elif self.path=='/sweep.json':
             with LOCK:
                 page=dict(now=int(time.time()),journal=HEALTH.get('sweep_journal'),

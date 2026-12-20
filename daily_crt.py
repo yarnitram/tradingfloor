@@ -36,5 +36,8 @@ def analyze(data,now,since=0):
     events=[dict(e,frame='1d') for e in routing.milestones(signals,scores,now,threshold=1)]
     current=now//day*day
     ref=next((b for b in reversed(daily) if b.t==current-day),None)
+    tail=[b for b in data['15m'] if current<=b.t and b.t+TF['15m']<=now]
     return dict(period=current,lo=ref.l if ref else None,
-                hi=ref.h if ref else None,atr=scores.get(current),active=active),candidates,events
+                hi=ref.h if ref else None,atr=scores.get(current),
+                low=min((b.l for b in tail),default=None),
+                high=max((b.h for b in tail),default=None),active=active),candidates,events

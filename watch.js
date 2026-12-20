@@ -4,15 +4,16 @@ const fmt=x=>x==null?'—':Number(Number(x).toPrecision(9)).toString()
 const ratio=x=>x==null?'—':x.toFixed(2)+'×'
 const date=t=>new Date(t*1000).toISOString().slice(5,16).replace('T',' ')
 const side=d=>d===1?'Long':d===-1?'Short':''
+const dailyMode=window.CRT_MODE==='1d',setupFrame=dailyMode?'1d':'4h',setupStep=dailyMode?86400:14400,entryFrame=dailyMode?'15m':'5m'
 const stages=['Ready','Open','Confirmed','Low','High','Two-sided','Inside','Unavailable']
-let data,results=[],symbol='',choice='',frame='4h',chart=null,barsKey='',generation=0,viewEnd=0,span=70,centered=true
+let data,results=[],symbol='',choice='',frame=setupFrame,chart=null,barsKey='',generation=0,viewEnd=0,span=70,centered=true
 let alerts=false,primed=false,seen=new Set(),lastPoll=0,hover=null,drag=null
 const valid=r=>r.sweep&&!r.error&&data.now-r.asof<600
 const options=['find','status','dir','kind','atr','sort']
 function rank(r,s){
  const stage=s?.status||r.sweep||'Unavailable'
  const near=s?.status==='Ready'&&r.price&&data.now-r.tick<60?Math.abs(s.levels.entry/r.price-1):Infinity
- return {s,stage,atr:s?s.atr:r.atr,stamp:s?(s.ready||s.start+14400):r.period||0,near}
+ return {s,stage,atr:s?s.atr:r.atr,stamp:s?(s.ready||s.start+setupStep):r.period||0,near}
 }
 function compare(a,b){
  const sort=$('sort').value
@@ -53,7 +54,7 @@ function updateList(reset=false){
   cell(name,'small',r.tick?(data.now-r.tick)+'s ago':'No tick')
   const s=top.s
   const stage=cell(tr,'td',top.stage,s?.side===1?'up':s?.side===-1?'down':top.stage==='Unavailable'?'gold':'')
-  cell(stage,'small',s?[side(s.side),s.signal?.kind].join(' '):r.sweep?'4H range':'')
+  cell(stage,'small',s?[side(s.side),s.signal?.kind].join(' '):r.sweep?setupFrame.toUpperCase()+' range':'')
   cell(tr,'td',fmt(r.price));cell(tr,'td',ratio(top.atr))
   tr.onclick=()=>selectPair(r.symbol)
   tr.onkeydown=e=>{if(e.key==='Enter')tr.click()}
@@ -94,7 +95,7 @@ function detail(){
  }
  for(const item of group.choices){
   const x=item.s
-  $('setup').add(new Option(x?[x.status,side(x.side),x.signal?.kind||'Awaiting break',date(x.start)+' UTC',ratio(x.atr)].join(' · '):'Current 4H range · '+r.sweep+' · '+ratio(r.atr),x?.id||'current'))
+  $('setup').add(new Option(x?[x.status,side(x.side),x.signal?.kind||'Awaiting break',date(x.start)+' UTC',ratio(x.atr)].join(' · '):'Current '+setupFrame.toUpperCase()+' range · '+r.sweep+' · '+ratio(r.atr),x?.id||'current'))
  }
  const id=s?.id||'current',changed=choice!==id
  choice=id;$('setup').value=id
@@ -102,7 +103,7 @@ function detail(){
  for(const [label,value,color] of levels()){
   const el=cell($('levels'),'div','');cell(el,'small',label);cell(el,'b',fmt(value)).style.color=color
  }
- $('context').textContent=s?['CRT '+date(s.start)+' UTC',s.ready?'Ready '+date(s.ready):'Awaiting 5m break',s.status==='Open'?'Filled '+(s.fill?date(s.fill):'—'):'Expires '+date(s.expires),s.bias?.['4h']?'4H '+s.bias['4h']:'',...Object.keys(s.zones||{})].filter(Boolean).join(' · '):'Current reference opened '+date(r.period-14400)+' UTC. Live sweeps are provisional.'
+ $('context').textContent=s?['CRT '+date(s.start)+' UTC',s.ready?'Ready '+date(s.ready):'Awaiting '+entryFrame+' break',s.status==='Open'?'Filled '+(s.fill?date(s.fill):'—'):'Expires '+date(s.expires),s.bias?.[setupFrame]?setupFrame.toUpperCase()+' '+s.bias[setupFrame]:'',...Object.keys(s.zones||{})].filter(Boolean).join(' · '):'Current reference opened '+date(r.period-setupStep)+' UTC. Live sweeps are provisional.'
  loadChart(r,changed)
 }
 async function loadChart(r,changed){
@@ -129,7 +130,7 @@ function position(){
  if(!chart)return
  span=Math.min(chart.bars.length,innerWidth<620?38:78)
  const s=selection().s
- const t=s&&(frame==='4h'?s.start:s.ready||s.start+14400)
+ const t=s&&(frame===setupFrame?s.start:s.ready||s.start+setupStep)
  const i=t?chart.bars.findIndex(x=>x[0]+chart.seconds>t):-1
  viewEnd=centered&&i>=0?Math.min(chart.bars.length,Math.max(span,i+Math.floor(span*.58))):chart.bars.length
  hover=null
@@ -158,7 +159,7 @@ function paint(){
  const start=s?.start||r?.period
  for(let i=0;i<bars.length;i++){
   const [t,o,hi,lo,c]=bars[i],color=c>=o?'#50d9b6':'#ff807d'
-  if(t>=start-14400&&t<start+14400){
+  if(t>=start-setupStep&&t<start+setupStep){
    ctx.fillStyle=t<start?'#639bff25':'#ffd07817';ctx.fillRect(i*dx,0,dx,h-30)
   }
   line(x(i),y(hi),x(i),y(lo),color)
@@ -412,7 +413,7 @@ async function loadTimeline(){
  const info=$('timelineInfo'),list=$('timelineRows')
  const query=new URLSearchParams({symbol,phase,offset:timelineOffset})
  try{
-  const response=await fetch('/timeline.json?'+query,{signal:AbortSignal.timeout(8000)})
+  const response=await fetch((dailyMode?'/daily/timeline.json?':'/timeline.json?')+query,{signal:AbortSignal.timeout(8000)})
   if(!response.ok)throw Error()
   const {items,more}=await response.json()
   if(version!==timelineVersion)return
@@ -462,7 +463,11 @@ async function poll(){
  try{
   const res=await fetch('/market.json',{cache:'no-store',signal:AbortSignal.timeout(12000)})
   if(!res.ok)throw Error()
-  data=await res.json()
+  const raw=await res.json()
+  data=dailyMode?{...raw,rows:raw.rows.map(r=>({...r,...r.daily,
+    symbol:r.symbol,price:r.price,tick:r.tick,asof:r.asof,
+    active:r.daily?.active||[],error:r.daily?.error,sweep:r.daily?.sweep})),
+    health:{...raw.health,journal:raw.health.daily_journal,failures:raw.health.daily_unavailable}}:raw
   const {now,rows,stream,health}=data,live=stream.connected&&now-stream.last<25
   $('health').textContent=(live?'● Stream online':'Stream waiting')+' · '+(health.done||0)+'/'+rows.length+' scanned · '+new Date(now*1000).toISOString().slice(11,19)+' UTC'
   $('warn').textContent=[!live?'Ticks may be stale.':'',health.discovery_error?'Using last saved market list.':''].filter(Boolean).join(' ')
