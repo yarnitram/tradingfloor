@@ -14,8 +14,8 @@ import urllib.error
 from engine import hit, opposite_sweep
 
 
-def initialize(db, cfg, now):
-    key = 'MEXC/4h/' + hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()
+def initialize(db, cfg, now, frame='4h'):
+    key = 'MEXC/' + frame + '/' + hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()
     db.execute('CREATE TABLE IF NOT EXISTS cohorts(k TEXT PRIMARY KEY, started INTEGER)')
     db.execute('INSERT OR IGNORE INTO cohorts VALUES (?,?)', (key, now))
     db.execute("""CREATE TABLE IF NOT EXISTS paper(

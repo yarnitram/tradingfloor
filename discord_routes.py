@@ -89,7 +89,7 @@ def watch_events(ref,current,ratio,signals,five,now,since=0):
     return pending
 
 
-def milestones(signals,ratios,now):
+def milestones(signals,ratios,now,threshold=2):
     pending=[]
     for s in signals:
         events=dict(s['events'])
@@ -97,7 +97,7 @@ def milestones(signals,ratios,now):
             continue
         details=dict(id=s['id'],side=s['side'],range=s['range'],atr=ratios.get(s['start']))
         confirmed=events['Confirmed']
-        if large(details) and now-600<=confirmed<=now:
+        if details['atr'] is not None and isfinite(details['atr']) and details['atr']>=threshold and now-600<=confirmed<=now:
             pending.append(dict(details,status='Confirmed',updated=confirmed))
         if s['status'] in ('Expired','Failed CRT') and 'levels' not in s:
             stamp=s['expires'] if s['status']=='Expired' else s['updated']

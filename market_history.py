@@ -99,13 +99,13 @@ def merge(old, new, frame, now):
     return validate(rows,frame,now)
 
 
-def roll(recent, small, tf, now):
-    """Rebuild the overlapping and new higher bars from complete 5m windows."""
+def roll(recent, small, tf, now, source_step=300):
+    """Rebuild overlapping higher bars from a contiguous lower-frame cache."""
     sec=TF[tf]
     if not recent or not small or recent[-1].t<small[0].t:
         return None
     base=recent[-1].t
-    if small[-1].t<now//300*300:
+    if small[-1].t<now//source_step*source_step:
         return None
     chunks={}
     for b in small:
@@ -115,7 +115,7 @@ def roll(recent, small, tf, now):
         return None
     folded=[]
     for t,part in chunks.items():
-        if part[0].t!=t or (t<now//sec*sec and part[-1].t+300!=t+sec):
+        if part[0].t!=t or (t<now//sec*sec and part[-1].t+source_step!=t+sec):
             return None
         folded.append(Bar(t,part[0].o,max(x.h for x in part),min(x.l for x in part),part[-1].c))
     return merge(recent,folded,tf,now)
@@ -125,13 +125,14 @@ def update(root,symbol):
     path = root/(symbol+'.z')
     old = load(path)
     data = {}
-    for tf in ('5m','15m','1h','4h'):
+    for tf in ('5m','15m','1h','4h','1d'):
         now = int(time.time())
         sec = TF[tf]
         recent = old.get(tf,[])
         boundary = now//sec*sec
         if tf!='5m':
-            rolled=roll(recent,data['5m'],tf,now)
+            source='15m' if tf=='1d' else '5m'
+            rolled=roll(recent,data[source],tf,now,TF[source])
             if rolled:
                 data[tf]=rolled
                 continue
@@ -144,17 +145,17 @@ def update(root,symbol):
                     data[tf]=merge([],fetch(symbol,tf,boundary-899*sec,now),tf,now)
                     continue
                 except Exception:
-                    if tf!='1h':
+                    if tf not in ('1h','1d'):
                         raise
-            elif tf!='1h':
+            elif tf not in ('1h','1d'):
                 raise
             data[tf]=recent
-            logging.warning('Optional 1h history unavailable for %s; using 5m context',symbol)
+            logging.warning('Optional %s history unavailable for %s',tf,symbol)
         except Exception:
-            if tf!='1h':
+            if tf not in ('1h','1d'):
                 raise
             data[tf]=recent
-            logging.warning('Optional 1h history unavailable for %s; using 5m context',symbol)
+            logging.warning('Optional %s history unavailable for %s',tf,symbol)
     tmp=path.with_suffix('.partial')
     tmp.write_bytes(zlib.compress(json.dumps(data,separators=(',',':')).encode(),1))
     tmp.replace(path)

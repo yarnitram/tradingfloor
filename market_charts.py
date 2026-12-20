@@ -9,10 +9,11 @@ from engine import Bar
 
 
 def context(event,bars):
+    small='15m' if event.get('frame')=='1d' else '5m'
     last=bars[-1].c
     levels=event['levels']
     risk=abs(levels['sl']-levels['entry'])
-    text=f"5m close {last:.9g}"
+    text=f"{small} close {last:.9g}"
     if risk:
         text+=f" · {abs(last-levels['entry'])/risk:.2f}R from entry"
     if len(bars)>=200:
@@ -20,7 +21,7 @@ def context(event,bars):
         for b in bars[200:]:
             ema+=(b.c-ema)*2/201
         relation='above' if last>ema else 'below' if last<ema else 'at'
-        text+=f" · {relation} 5m EMA200 ({ema:.9g})"
+        text+=f" · {relation} {small} EMA200 ({ema:.9g})"
     return text
 
 
@@ -29,12 +30,15 @@ def render(event, root=Path('data/market-v2/candles')):
     symbol = event['symbol']
     if not re.fullmatch(r'[A-Za-z0-9]{1,48}_USDT', symbol):
         raise ValueError('Unsupported symbol')
-    match = re.fullmatch(r'4h-(\d+)-(-?1)', event['id'])
+    match = re.fullmatch(r'(4h|1d)-(\d+)-(-?1)', event['id'])
     if not match:
         raise ValueError('Unsupported setup')
-    close = int(match[1]) + 14400
+    frame=match[1]
+    step=86400 if frame=='1d' else 14400
+    mid,small=('1h','15m') if frame=='1d' else ('15m','5m')
+    close = int(match[2]) + step
     data = load(root / (symbol+'.z'))
-    if event.get('status') == 'Swept':
+    if event.get('status') == 'Swept' and frame=='4h':
         start=close-14400
         closed=[b for b in data['4h'] if b.t+14400<=start]
         part=[b for b in data['5m'] if start<=b.t<event['updated']]
@@ -48,31 +52,31 @@ def render(event, root=Path('data/market-v2/candles')):
         row=dict(event,exchange='MEXC',name='CRT 4H',frame='4h',close=close,market_chart=True)
         return chart(row,{'4h':closed+[c2]})
     # Exclude forming candles even if the setup is Open.
-    frames=[('4h',14400)]
+    frames=[(frame,step)]
     if 'levels' in event:
-        frames.extend([('15m',900),('5m',300)])
-    for frame, step in frames:
-        cutoff = (max(close,event['updated']//14400*14400)
-                  if frame == '4h' else event['updated'])
-        data[frame] = [b for b in data[frame] if b.t+step <= cutoff]
-        if not data[frame] or data[frame][-1].t+step != cutoff//step*step:
+        frames.extend([(mid,3600 if mid=='1h' else 900),(small,900 if small=='15m' else 300)])
+    for chart_frame, chart_step in frames:
+        cutoff = (max(close,event['updated']//step*step)
+                  if chart_frame == frame else event['updated'])
+        data[chart_frame] = [b for b in data[chart_frame] if b.t+chart_step <= cutoff]
+        if not data[chart_frame] or data[chart_frame][-1].t+chart_step != cutoff//chart_step*chart_step:
             raise ValueError('Missing closed candles')
-    if len(data['4h'])<2:
+    if len(data[frame])<2:
         raise ValueError('Missing reference candle')
-    c2=next((b for b in data['4h'] if b.t==close-14400),None)
+    c2=next((b for b in data[frame] if b.t==close-step),None)
     if c2 is None:
         raise ValueError('Missing sweep candle')
     event['_sweep']=c2.l if event['side']==1 else c2.h
     if 'levels' in event:
-        current=event['updated']//14400*14400
-        partial=[b for b in data['5m'] if current<=b.t<event['updated']]
+        current=event['updated']//step*step
+        partial=[b for b in data[small] if current<=b.t<event['updated']]
         if current>=close and partial and partial[0].t==current:
-            data['4h'].append(Bar(current,partial[0].o,max(b.h for b in partial),
+            data[frame].append(Bar(current,partial[0].o,max(b.h for b in partial),
                                   min(b.l for b in partial),partial[-1].c))
             event['_partial_4h']=current
-        event["_context"]=context(event,data["5m"])
-    row = dict(event, exchange='MEXC', name='CRT 4H', frame='4h', mid='15m',
-               small='5m', close=close, market_chart=True)
+        event["_context"]=context(event,data[small])
+    row = dict(event, exchange='MEXC', name='CRT '+frame.upper(), frame=frame, mid=mid,
+               small=small, close=close, market_chart=True)
     return chart(row, data)
 
 

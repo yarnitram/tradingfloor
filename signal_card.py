@@ -44,6 +44,8 @@ def backdrop():
 
 def crt_panel(img,r,bars,y):
     d=ImageDraw.Draw(img)
+    frame=r.get('frame','4h')
+    step=86400 if frame=='1d' else 14400
     low,high=r['range']
     long=r['side']==1
     start=int(r['id'].split('-')[1])
@@ -55,7 +57,7 @@ def crt_panel(img,r,bars,y):
         while size>11 and d.textlength(value,font=font(size,bold))>maxwidth:
             size-=1
         d.text((x,y+h),value,font=font(size,bold),fill=color,anchor='lt')
-    label(72,23,'4H   /   CRT RANGE',WHITE,20)
+    label(72,23,frame.upper()+'   /   CRT RANGE',WHITE,20)
     label(650,24,'C1  Reference',MUTED,17)
     label(843,24,'C2  Sweep',GOLD,17)
     if r.get('_partial_4h') is not None:
@@ -75,9 +77,9 @@ def crt_panel(img,r,bars,y):
         d.rectangle((left,Y(body_high),right,Y(body_low)),fill='#17333c')
         for p in (body_low,body_high):
             d.line((left,Y(p),right,Y(p)),fill=GREEN,width=2)
-    for t,name,color,ink in ((start-14400,'C1','#17333c',MUTED),
+    for t,name,color,ink in ((start-step,'C1','#17333c',MUTED),
                              (start,'C2','#2b3028',GOLD),
-                             (start+14400,'C3','#17333c',GREEN),
+                             (start+step,'C3','#17333c',GREEN),
                              (r.get('_partial_4h'),'LIVE','#143a35',GREEN)):
         j=next((i for i,b in enumerate(candles) if b.t==t),None)
         if j is None: continue
@@ -107,7 +109,7 @@ def crt_panel(img,r,bars,y):
         d.line((right,actual,right+12,actual,right+44,at,right+57,at),fill=c,width=2)
         label(766,at-y-20,name,c,16)
         label(766,at-y+3,price(p),WHITE,23,maxwidth=244)
-    when=datetime.fromtimestamp(r['updated'] if r['status']=='Swept' else c2.t+28800,PHT)
+    when=datetime.fromtimestamp(r['updated'] if r['status']=='Swept' else c2.t+2*step,PHT)
     stamp='Return close' if r['status']=='Swept' else 'C3 close'
     label(74,322,when.strftime(stamp+'   %d %b   %H:%M PHT'),MUTED,16,False,470)
 
@@ -125,12 +127,13 @@ def confirmation(r,data):
     while size>16 and d.textlength(ticker,font=font(size,True))>980:
         size-=2
     d.text((45,95),ticker,anchor='lt',font=font(size,True),fill=WHITE)
-    d.text((48,204),'4H CRT    /    '+side+'    ·    '+r['status'].upper(),fill=WHITE,font=font(26,True))
+    frame=r.get('frame','4h')
+    d.text((48,204),frame.upper()+' CRT    /    '+side+'    ·    '+r['status'].upper(),fill=WHITE,font=font(26,True))
     if r.get('atr') is not None:
         d.text((1030,210),f"C1 BODY   {r['atr']:.4f}× ATR",anchor='rt',fill=GOLD,font=font(20,True))
-    crt_panel(img,r,data['4h'],278)
+    crt_panel(img,r,data[frame],278)
     note=('C2 swept and a closed 5m candle returned inside the C1 body.' if r['status']=='Swept'
-          else 'C2 and C3 closed inside C1 body. Waiting for a 5m setup.' if r['status']=='Confirmed'
+          else 'C2 and C3 closed inside C1 body. Waiting for a '+('15m' if frame=='1d' else '5m')+' setup.' if r['status']=='Confirmed'
           else 'Both C1 extremes swept before entry. CRT rejected.' if r['status']=='Failed CRT'
           else 'Entry window expired without a valid setup.')
     d.text((49,697),note,font=font(29,True),fill=WHITE)
@@ -160,11 +163,14 @@ def chart(r,data):
     side='LONG' if r['side']==1 else 'SHORT'
     lev=r['levels']
     entry,sl,tp=(lev[k] for k in ('entry','sl','tp'))
-    bars=data['5m'][-66:]
+    frame=r.get('frame','4h')
+    small='15m' if frame=='1d' else '5m'
+    mid='1h' if frame=='1d' else '15m'
+    bars=data[small][-66:]
     text(48,43,'TRADING FLOOR    /    MEXC FUTURES',19,GREEN,True)
     text(1032,43,dt.strftime('%d %b %Y   ·   %H:%M PHT').upper(),19,MUTED,True,right=True)
     text(44,94,'$'+r['symbol'].removesuffix('_USDT'),82,WHITE,True,975)
-    text(49,202,'4H CRT    ·    '+side+'    /    USDT',25,MUTED,True)
+    text(49,202,frame.upper()+' CRT    ·    '+side+'    /    USDT',25,MUTED,True)
     status={'Ready':'SETUP READY','Open':'ENTRY FILLED','SL':'STOP HIT','TP':'TARGET HIT',
             'Ambiguous':'AMBIGUOUS','Expired':'EXPIRED'}.get(r['status'],r['status'].upper())
     d.rounded_rectangle((47,259,407,309),24,fill='#17333c',outline=GREEN,width=2)
@@ -174,7 +180,7 @@ def chart(r,data):
         text(1031,274,f'C1 BODY    {ratio:.4f}× ATR',20,MUTED,True,right=True)
 
     box(46,332,1034,828,PANEL,STROKE,23)
-    text(72,356,'5M   /   EXECUTION',17,MUTED,True)
+    text(72,356,small.upper()+'   /   EXECUTION',17,MUTED,True)
     text(1008,356,'CLOSE   '+price(bars[-1].c),17,WHITE,True,right=True)
     left,right,top,bottom=68,1011,411,765
     values=[entry,sl,tp]+[p for b in bars for p in (b.l,b.h)]
@@ -230,7 +236,7 @@ def chart(r,data):
         text(80,1081+42*i,line,24,WHITE,False,920)
     d.line((80,1213,1000,1213),fill=STROKE)
     tags=r.get('bias') or {}
-    bias='     /     '.join(tf.upper()+'  '+tags.get(tf,'N/A') for tf in ('4h','15m','5m'))
+    bias='     /     '.join(tf.upper()+'  '+tags.get(tf,'N/A') for tf in (frame,mid,small))
     text(80,1233,'BIAS AT READY    '+bias,18,MUTED,True,910)
     text(48,1307,'PAPER TRADING',16,GREEN,True)
     text(1031,1307,'Not financial advice',16,MUTED,right=True)
@@ -238,7 +244,7 @@ def chart(r,data):
     extended.paste(img.crop((0,0,1080,844)),(0,0))
     extended.paste(img.crop((0,844,1080,1350)),(0,1234))
     ImageDraw.Draw(extended).rectangle((0,844,7,1234),fill=GREEN)
-    crt_panel(extended,r,data['4h'],852)
+    crt_panel(extended,r,data[frame],852)
     img=extended
     buf=BytesIO()
     img.save(buf,'PNG',compress_level=3)

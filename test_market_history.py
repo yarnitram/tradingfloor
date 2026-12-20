@@ -23,8 +23,9 @@ class History(unittest.TestCase):
                 data=update(root,'BTC_USDT')
                 self.assertEqual(data,load(root/'BTC_USDT.z'))
                 self.assertEqual(data,update(root,'BTC_USDT'))
-                self.assertEqual(get.call_count,5)
+                self.assertEqual(get.call_count,6)
                 self.assertIn('1h',data)
+                self.assertIn('1d',data)
 
     def test_optional_1h_failure_keeps_other_frames_scanning(self):
         def fixture(sym,tf,start,now):

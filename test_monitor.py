@@ -9,11 +9,37 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from engine import Bar, scan
 from market_history import roll
-from market_monitor import analyze, CONFIG, snapshot, aggregate, sweep_frame_report, View
+from market_monitor import analyze, CONFIG, snapshot, aggregate, sweep_frame_report, View, examine
 from feeds import demo
 
 
 class Monitor(unittest.TestCase):
+    def test_daily_dashboard_serves_separate_view(self):
+        server=ThreadingHTTPServer(('127.0.0.1',0),View)
+        thread=threading.Thread(target=server.serve_forever,daemon=True)
+        thread.start()
+        try:
+            with urllib.request.urlopen(f'http://127.0.0.1:{server.server_address[1]}/daily') as response:
+                html=response.read().decode()
+            self.assertIn('1D CRT',html)
+            self.assertIn('15M CHoCH',html)
+        finally:
+            server.shutdown();server.server_close()
+
+    def test_daily_scan_is_separate_from_existing_market_scan(self):
+        base=dict(asof=123,active=[],_milestones=[])
+        with patch('market_monitor.update',return_value={}), patch('market_monitor.analyze',
+             return_value=(base,[],[])), patch('market_monitor.daily_crt.analyze',
+             return_value=(dict(active=[dict(status='Confirmed')]),[],[])):
+            row,_,_=examine('DEMO_USDT')
+        self.assertEqual(row['daily']['active'][0]['status'],'Confirmed')
+        with patch('market_monitor.update',return_value={}), patch('market_monitor.analyze',
+             return_value=(dict(base),[],[])), patch('market_monitor.daily_crt.analyze',
+             side_effect=ValueError('missing daily candles')):
+            row,_,_=examine('DEMO_USDT')
+        self.assertNotIn('error',row)
+        self.assertIn('missing daily candles',row['daily']['error'])
+
     def test_dark_search_reaches_older_journal_rows(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)

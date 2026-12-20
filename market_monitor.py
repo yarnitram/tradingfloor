@@ -17,6 +17,7 @@ import strategy_lab
 import historical_lab
 import discord_routes as routing
 import body_atr
+import daily_crt
 import sweep_choch
 import profitability
 import fresh_start
@@ -136,7 +137,7 @@ def snapshot(now):
 
 
 def chart_data(path):
-    match = re.fullmatch(r'/bars/([A-Za-z0-9]{1,48}_USDT)/(4h|15m|5m)', path)
+    match = re.fullmatch(r'/bars/([A-Za-z0-9]{1,48}_USDT)/(1d|4h|1h|15m|5m)', path)
     if not match:
         return None
     symbol, frame = match.groups()
@@ -172,6 +173,9 @@ class View(BaseHTTPRequestHandler):
         elif self.path=='/sweep.js':
             body=(ROOT/'sweep.js').read_bytes()
             mime='text/javascript'
+        elif self.path=='/daily':
+            body=(ROOT/'daily.html').read_bytes()
+            mime='text/html'
         elif self.path=='/sweep.json':
             with LOCK:
                 page=dict(now=int(time.time()),journal=HEALTH.get('sweep_journal'),
@@ -231,11 +235,12 @@ class View(BaseHTTPRequestHandler):
                 return self.send_error(400)
             body=json.dumps(page,allow_nan=False).encode()
             mime='application/json'
-        elif self.path.split('?')[0]=='/timeline.json':
+        elif self.path.split('?')[0] in ('/timeline.json','/daily/timeline.json'):
             try:
                 query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=3)
                 with closing(sqlite3.connect((STATE/'signals.db').resolve().as_uri()+'?mode=ro',uri=True)) as reader:
-                    page=lifecycle.timeline(reader,self.server.cohort,self.server.scope,
+                    key=self.server.daily_cohort if self.path.startswith('/daily/') else self.server.cohort
+                    page=lifecycle.timeline(reader,key,self.server.scope,
                         query.get('symbol',[''])[0],query.get('phase',[''])[0],int(query.get('offset',['0'])[0]))
             except ValueError:
                 return self.send_error(400)
@@ -273,7 +278,17 @@ class View(BaseHTTPRequestHandler):
 def examine(sym,since=0):
     try:
         data=update(CACHE,sym)
-        return analyze(data,int(time.time()),True,since)
+        now=int(time.time())
+        row,candidates,bars=analyze(data,now,True,since)
+        try:
+            daily,daily_candidates,daily_events=daily_crt.analyze(data,now,since)
+        except (KeyError,ValueError,IndexError) as exc:
+            daily,daily_candidates,daily_events=(
+                dict(error=type(exc).__name__+': '+str(exc)[:80],active=[]),[],[])
+        row['daily']=daily
+        row['_daily_candidates']=daily_candidates
+        row['_daily_milestones']=daily_events
+        return row,candidates,bars
     except Exception as exc:
         return dict(error=type(exc).__name__+': '+str(exc)[:80],asof=int(time.time())), [], []
 
@@ -290,7 +305,8 @@ def scan_order(pairs, book, now):
     def priority(symbol):
         row=book[symbol]
         age=row.get('asof',0)
-        urgent=any(t['status'] in ('Ready','Open') for t in row.get('active',[]))
+        urgent=(any(t['status'] in ('Ready','Open') for t in row.get('active',[])) or
+                any(t['status'] in ('Ready','Open') for t in row.get('daily',{}).get('active',[])))
         return (0 if now-age>600 else 1 if urgent else 2,age,symbol)
     return sorted(pairs,key=priority)
 
@@ -305,6 +321,7 @@ def serve():
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
     cohort=journal.initialize(db,CONFIG,int(time.time()))
+    daily_cohort=journal.initialize(db,daily_crt.CONFIG,int(time.time()),frame='1d')
     sweep_cohort=journal.initialize(db,{'engine':'sweep_choch','version':1,
                                          'frames':sweep_choch.FRAMES,'reward':2.85},int(time.time()))
     body_atr.rescore(db,cohort[0],CACHE)
@@ -317,6 +334,7 @@ def serve():
         init_delivery(db,bucket)
     with LOCK:
         HEALTH.update(since=since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
+                      daily_journal=journal.report(db,daily_cohort,int(time.time())),
                       sweep_journal=journal.report(db,sweep_cohort,int(time.time())),
                       sweep_frames=sweep_frame_report(db,sweep_cohort[0]),discord=delivery)
         BOOK.update((s,body_atr.restore(body)) for s,body in db.execute('SELECT * FROM latest'))
@@ -327,7 +345,8 @@ def serve():
     if dark_alerts:
         threading.Thread(target=dark_alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
-    server.cohort,server.scope,server.sweep_cohort=cohort[0],routes or scope,sweep_cohort[0]
+    server.cohort,server.scope,server.sweep_cohort,server.daily_cohort=(
+        cohort[0],routes or scope,sweep_cohort[0],daily_cohort[0])
     threading.Thread(target=server.serve_forever,daemon=True).start()
     threading.Thread(target=TICKERS.run,daemon=True).start()
     inventory=json.loads(listing.read_text()) if listing.exists() else {}
@@ -359,6 +378,7 @@ def serve():
         order=scan_order(pairs,BOOK,started)
         cpu_start=time.process_time()
         failures=0
+        daily_unavailable=0
         events=[]
         sweep_matches={frame:0 for frame in sweep_choch.FRAMES}
         with ThreadPoolExecutor(max_workers=6) as pool:
@@ -367,11 +387,14 @@ def serve():
                 sym=futures.pop(f)
                 row,candidates,bars=f.result()
                 pending=row.pop('_milestones',[])
+                daily_candidates=row.pop('_daily_candidates',[])
+                daily_pending=row.pop('_daily_milestones',[])
                 sweep_candidates=row.pop('_sweep_candidates',[])
                 for candidate in sweep_candidates:
                     sweep_matches[candidate['frame']]+=1
                 if bars:
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
+                    daily_changes=journal.record(db,daily_cohort,sym,daily_candidates,bars,row['asof'])
                     dark_changes=journal.record(db,sweep_cohort,sym,sweep_candidates,bars,row['asof'])
                     if dark_alerts and dark_changes:
                         dark_alerts.dropped+=dark_alerts.enqueue(
@@ -379,7 +402,11 @@ def serve():
                     pending=[t for t in pending if (t['status'] if t['status'] in
                              ('Confirmed',*routing.WATCH_STAGES) else routing.RESULTS) in routes]
                     events.extend(routing.events(db,cohort[0],sym,pending,changes))
+                    daily_pending=[t for t in daily_pending if (t['status'] if t['status']=='Confirmed'
+                                  else routing.RESULTS) in routes]
+                    events.extend(routing.events(db,daily_cohort[0],sym,daily_pending,daily_changes))
                 failures+=int('error' in row)
+                daily_unavailable+=int('error' in row.get('daily',{}))
                 with LOCK:
                     BOOK[sym]=row
                     HEALTH['done']=i
@@ -401,16 +428,19 @@ def serve():
                     events.clear()
         db.commit()
         stats=journal.report(db,cohort,int(time.time()))
+        daily_stats=journal.report(db,daily_cohort,int(time.time()))
         sweep_stats=journal.report(db,sweep_cohort,int(time.time()))
         sweep_frames=sweep_frame_report(db,sweep_cohort[0])
         finished=int(time.time())
         cpu=round(time.process_time()-cpu_start,2)
         timing=history(db,(finished,finished-started,cpu,len(pairs),failures))
         with LOCK:
-            HEALTH.update(journal=stats,sweep_journal=sweep_stats,sweep_frames=sweep_frames,
+            HEALTH.update(journal=stats,daily_journal=daily_stats,
+                          sweep_journal=sweep_stats,sweep_frames=sweep_frames,
                           sweep_matches=sweep_matches,sweep_scanned=len(pairs)-failures,
                           timing=timing,cpu_seconds=cpu,
-                          completed=finished,seconds=finished-started,failures=failures)
+                          completed=finished,seconds=finished-started,failures=failures,
+                          daily_unavailable=daily_unavailable)
         print('Cycle',len(pairs),'pairs',failures,'unavailable',finished-started,'seconds',TICKERS.snapshot()[1],flush=True)
         time.sleep(max(2,(started//300+1)*300+5-finished))
 

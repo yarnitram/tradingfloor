@@ -79,17 +79,18 @@ def opposite_sweep(b, limits, side):
     """The unswept side of C1 was taken before an entry filled."""
     return b.h>limits[1] if side==1 else b.l<limits[0]
 
-def reference_scores(bars, *, body=False):
+def reference_scores(bars, *, body=False, frame='4h'):
     """Index C1 body or range / prior Wilder ATR(14) by C2 open time."""
+    step=TF[frame]
     prev=atr=None
     seed=[]
     scores={}
     for c in bars:
-        if prev is None or c.t!=prev.t+14400:
+        if prev is None or c.t!=prev.t+step:
             prev,atr,seed=c,None,[]
             continue
         if atr is not None and atr>0:
-            scores[c.t+14400]=(abs(c.c-c.o) if body else c.h-c.l)/atr
+            scores[c.t+step]=(abs(c.c-c.o) if body else c.h-c.l)/atr
         tr=max(c.h,prev.c)-min(c.l,prev.c)
         if atr is None:
             seed.append(tr)
@@ -103,8 +104,8 @@ def atr_limit(cfg):
     v=cfg.get('min_reference_atr',0)
     if type(v) not in (float,int) or not 0<=v<float('inf'):
         raise ValueError('Invalid minimum reference ATR')
-    if v and cfg['profiles']!=['4h']:
-        raise ValueError('Reference ATR requires the 4h profile alone')
+    if v and cfg['profiles'] not in (['4h'],['1d']):
+        raise ValueError('Reference ATR requires one supported CRT profile')
     return v
 
 
@@ -141,8 +142,8 @@ def scan(data,frame,cfg,now):
     mid,small=PROFILES[frame]
     sec=TF[small]
     big=data[frame]
-    minimum=max(1.0,atr_limit(cfg)) if frame=='4h' else atr_limit(cfg)
-    scores=reference_scores(big,body=True) if minimum else {}
+    minimum=max(1.0,atr_limit(cfg)) if frame in ('4h','1d') else atr_limit(cfg)
+    scores=reference_scores(big,body=True,frame=frame) if minimum else {}
     bars=[x for x in data[small] if x.t+sec<=now]
     changes,small_history=structure(bars,sec)
     histories={k:small_history if k==small else structure(
@@ -189,6 +190,7 @@ def scan(data,frame,cfg,now):
             for e in changes:
                 t=e['time']
                 if e['side']!=d or t<validated or t>=r['expires']: continue
+                if cfg.get('entry_kinds') and e['kind'] not in cfg['entry_kinds']: continue
                 if invalidated is not None and t>=invalidated: break
                 lv=levels(e['origin'],e['wick'],cfg)
                 if any(hit(x,lv['entry'],d) for x in segment if x.t>=t):

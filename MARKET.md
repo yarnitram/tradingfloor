@@ -1,5 +1,9 @@
 ## Market watch (separate paper research service)
 
+### Separate 1D CRT paper strategy
+
+Market Watch also scans a separate daily CRT across the futures universe. Open `/daily` on the same dashboard to see its current Confirmed, Ready and Open setups and recent paper outcomes. C1 is the daily reference with body at least 1× prior daily Wilder ATR(14). C2 sweeps one C1 extreme and closes strictly inside C1 body; fully closed C3 must also close strictly inside that body. A live daily candle never qualifies, and a sweep of the opposite C1 extreme before entry rejects the setup. After C3 closes, a 15m CHoCH in the sweep direction creates Ready with the existing 0.382 limit entry, 1.05 stop and −2 target ratios. A 1h FVG or iFVG is recorded as context and does not block the trigger. The daily entry window lasts 48 hours from C3 close. Daily paper records use a separate journal cohort, while alerts use the existing CRT and results webhooks; the Discord text and charts identify the 1D timeframe. Daily candle history is cached from MEXC and rolled from 15m bars when available. Missing daily history is reported on the daily page without stopping the existing 4H scan. Existing historical snapshots and old paper trades are not reclassified.
+
 Use Python 3.11+ with requirements-market.txt. Run python market_history.py once to seed a separate cache under data/market-v2, then python market_monitor.py from the same working directory. The seed is optional. Keep one writer per cache. Debian service settings are in tfmarket.service. Use SSH local forwarding to 127.0.0.1:8789. The scanner itself has no public listener or order integration.
 
 ## Dark System paper strategy
