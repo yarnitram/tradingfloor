@@ -40,6 +40,18 @@ class DailyCRT(unittest.TestCase):
         self.data['1d'][-1]=self.data['1d'][-1]._replace(c=106)
         self.assertEqual(self.result(self.validated)['status'],'Failed CRT')
 
+    def test_c2_return_requires_c3_to_hold_swept_high(self):
+        c3=self.data['1d'][-1]
+        self.data['1d'][-1]=c3._replace(h=113)
+        self.assertEqual(self.result(self.validated)['status'],'Failed CRT')
+        self.data['1d'][-1]=c3._replace(l=94)
+        self.assertEqual(self.result(self.validated)['status'],'Confirmed')
+
+    def test_c3_can_complete_return_when_c2_did_not(self):
+        c2=self.data['1d'][-2]
+        self.data['1d'][-2]=c2._replace(c=108)
+        self.assertEqual(self.result(self.validated)['status'],'Confirmed')
+
     def test_choch_and_mss_use_log_fib_without_requiring_1h_zone(self):
         event=dict(time=self.validated+900,side=-1,origin=110,wick=100,
                    broken=101,kind='CHoCH')

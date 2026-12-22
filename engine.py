@@ -180,14 +180,17 @@ def scan(data,frame,cfg,now):
                 r['events'].append([state,t])
             mark('Potential',swept)
             if now<end or segment[-1].t+sec!=end: continue
-            if len(sides)>1 or not min(ref.o,ref.c)<b.c<max(ref.o,ref.c):
-                mark('Two-sided' if len(sides)>1 else 'Failed CRT',end)
+            if len(sides)>1:
+                mark('Two-sided',end)
                 continue
             c3=higher.get(end)
             if c3 is None or now<validated:
                 continue
+            c2_returned=min(ref.o,ref.c)<b.c<max(ref.o,ref.c)
+            c3_broke_c2_sweep=(c3.l<b.l if d==1 else c3.h>b.h)
             if (not min(ref.o,ref.c)<c3.c<max(ref.o,ref.c) or
-                    opposite_sweep(c3,r['range'],d)):
+                    opposite_sweep(c3,r['range'],d) or
+                    (c2_returned and c3_broke_c2_sweep)):
                 mark('Failed CRT',validated)
                 continue
             mark('Confirmed',validated)

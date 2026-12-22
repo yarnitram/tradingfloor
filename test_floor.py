@@ -68,6 +68,26 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.target()['status'],'Failed CRT')
         self.data['4h'][c3]=b._replace(h=confirmed['range'][1]+1)
         self.assertEqual(self.target()['status'],'Failed CRT')
+    def test_c2_return_requires_c3_to_hold_c2_swept_wick(self):
+        original=self.target()
+        self.now=original['validated']
+        i=next(i for i,b in enumerate(self.data['4h']) if b.t==original['close'])
+        c3=self.data['4h'][i]
+        c2=next(b for b in self.data['4h'] if b.t==original['start'])
+        with patch('engine.structure',return_value=([],[])):
+            self.data['4h'][i]=c3._replace(l=c2.l-.1)
+            self.assertEqual(self.target()['status'],'Failed CRT')
+            self.data['4h'][i]=c3._replace(h=c2.h+.1)
+            self.assertEqual(self.target()['status'],'Confirmed')
+
+    def test_c3_can_complete_return_when_c2_did_not(self):
+        original=self.target()
+        self.now=original['validated']
+        i=next(i for i,b in enumerate(self.data['4h']) if b.t==original['start'])
+        c2=self.data['4h'][i]
+        self.data['4h'][i]=c2._replace(c=original['range'][0]+.1)
+        with patch('engine.structure',return_value=([],[])):
+            self.assertEqual(self.target()['status'],'Confirmed')
     def test_opposite_c1_extreme_rejects_before_entry(self):
         original=self.target()
         self.assertEqual(original['status'],'TP')
