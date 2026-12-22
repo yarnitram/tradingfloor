@@ -19,6 +19,9 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 .performance select{max-width:100%}
 #profitNumbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px;margin:12px 0}
 #profitNumbers b{display:block;font-size:19px;margin-top:5px}
+#totals{grid-template-columns:repeat(8,1fr)}
+@media(max-width:1060px){#totals{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:620px){#totals{grid-template-columns:repeat(2,1fr)}}
 </style></head>
 <body><main>
 <header><strong><span class="up">▥</span> Trading Floor</strong><span class="eyebrow up">PAPER</span><span class="right muted" id="health">Connecting…</span><button id="notify" aria-pressed="false">Alerts off</button></header>

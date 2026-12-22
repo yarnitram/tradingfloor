@@ -297,13 +297,14 @@ class View(BaseHTTPRequestHandler):
         pass
 
 
-def examine(sym,since=0):
+def examine(sym,since=0,daily_since=None):
     try:
         data=update(CACHE,sym)
         now=int(time.time())
         row,candidates,bars=analyze(data,now,True,since)
         try:
-            daily,daily_candidates,daily_events=daily_crt.analyze(data,now,since)
+            daily,daily_candidates,daily_events=daily_crt.analyze(
+                data,now,since if daily_since is None else daily_since)
         except (KeyError,ValueError,IndexError) as exc:
             daily,daily_candidates,daily_events=(
                 dict(error=type(exc).__name__+': '+str(exc)[:80],active=[]),[],[])
@@ -338,7 +339,8 @@ def serve():
     logging.getLogger("tfmarket.charts").setLevel(logging.INFO)
     CACHE.mkdir(parents=True,exist_ok=True)
     listing=STATE/'universe.json'
-    since=fresh_start.cutoff(STATE)
+    since=fresh_start.cutoff(STATE,'4h')
+    daily_since=fresh_start.cutoff(STATE,'1d')
     db=sqlite3.connect(STATE/'signals.db',timeout=25)
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
@@ -355,7 +357,7 @@ def serve():
     for bucket in set(routes.values())|set(dark_routes.values())|{scope}:
         init_delivery(db,bucket)
     with LOCK:
-        HEALTH.update(since=since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
+        HEALTH.update(since=since,daily_since=daily_since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
                       daily_journal=journal.report(db,daily_cohort,int(time.time())),
                       sweep_journal=journal.report(db,sweep_cohort,int(time.time())),
                       sweep_frames=sweep_frame_report(db,sweep_cohort[0]),discord=delivery)
@@ -404,7 +406,7 @@ def serve():
         events=[]
         sweep_matches={frame:0 for frame in sweep_choch.FRAMES}
         with ThreadPoolExecutor(max_workers=6) as pool:
-            futures={pool.submit(examine,s,since):s for s in order}
+            futures={pool.submit(examine,s,since,daily_since):s for s in order}
             for i,f in enumerate(as_completed(futures),1):
                 sym=futures.pop(f)
                 row,candidates,bars=f.result()

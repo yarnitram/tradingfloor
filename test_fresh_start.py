@@ -15,6 +15,9 @@ class Reset(unittest.TestCase):
             self.assertEqual(fresh_start.cutoff(p),0)
             (p/'new_since').write_text('1250')
             self.assertEqual(fresh_start.cutoff(p),1250)
+            (p/'new_since_4h').write_text('1500')
+            self.assertEqual(fresh_start.cutoff(p,'4h'),1500)
+            self.assertEqual(fresh_start.cutoff(p,'1d'),1250)
             self.assertEqual(fresh_start.cutoff(p),1250)
             (p/'new_since').write_text('bad')
             with self.assertRaises(ValueError):
@@ -24,6 +27,10 @@ class Reset(unittest.TestCase):
         self.assertFalse(fresh_start.eligible(dict(close=99,updated=110),100))
         self.assertFalse(fresh_start.eligible(dict(close=110,updated=90),100))
         self.assertTrue(fresh_start.eligible(dict(close=100,updated=100),100))
+        self.assertFalse(fresh_start.eligible(dict(close=110,updated=115,
+            events=[['Potential',95],['Confirmed',110],['Ready',115]]),100))
+        self.assertTrue(fresh_start.eligible(dict(close=110,updated=115,
+            events=[['Potential',101],['Confirmed',110],['Ready',115]]),100))
 
     def test_replay_does_not_revive_previous_setups(self):
         data,now=demo()

@@ -525,8 +525,9 @@ async function poll(){
   $('warn').textContent=[!live?'Ticks may be stale.':'',health.discovery_error?'Using last saved market list.':''].filter(Boolean).join(' ')
   const good=rows.filter(valid)
   $('totals').replaceChildren()
-  for(const [label,count] of [['Contracts',rows.length],['Scannable',good.length],['Single sweeps',good.filter(r=>['High','Low'].includes(r.sweep)).length],...['Confirmed','Ready','Open'].map(k=>[k,good.filter(r=>r.active.some(s=>s.status===k)).length])]){
-   const el=cell($('totals'),'div','');cell(el,'small',label);cell(el,'b',count,label==='Ready'?'up':'')
+  const closed=health.journal?.counts||{}
+  for(const [label,count] of [['Contracts',rows.length],['Scannable',good.length],['Single sweeps',good.filter(r=>['High','Low'].includes(r.sweep)).length],...['Confirmed','Ready','Open'].map(k=>[k,good.filter(r=>r.active.some(s=>s.status===k)).length]),['TP',closed.TP||0],['SL',closed.SL||0]]){
+   const el=cell($('totals'),'div','');cell(el,'small',label);cell(el,'b',count,label==='Ready'||label==='TP'?'up':label==='SL'?'down':'')
   }
   if(lastPoll&&now-lastPoll>30)primed=false
   showScanner(health,rows,now)
