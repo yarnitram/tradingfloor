@@ -117,7 +117,7 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 <select id="status" aria-label="Setup status"><option value="">All states</option><option>Ready</option><option>Open</option><option>Confirmed</option><option>One-sided sweep</option><option>Two-sided</option><option>Inside</option><option>Unavailable</option></select>
 <select id="dir" aria-label="Direction"><option value="">Both directions</option><option value="1">Long</option><option value="-1">Short</option></select>
 <select id="kind" aria-label="Structure"><option value="">All breaks</option><option>CHoCH</option><option>MSS</option></select>
-<select id="atr" aria-label="Minimum body / ATR"><option value="0">Body filter off</option><option value="1">≥ 1× ATR</option><option value="1.25">≥ 1.25× ATR</option><option value="1.5">≥ 1.5× ATR</option><option value="2">≥ 2× ATR</option></select>
+<select id="atr" aria-label="Minimum body / ATR"><option value="0">Show all range previews</option><option value="1" selected>≥ 1× ATR</option><option value="1.25">≥ 1.25× ATR</option><option value="1.5">≥ 1.5× ATR</option><option value="2">≥ 2× ATR</option></select>
 <select id="sort" aria-label="Rank by"><option value="stage">Rank · stage</option><option value="new">Newest setup</option><option value="size">Highest body / ATR</option><option value="near">Closest to entry</option><option value="symbol">Symbol A–Z</option></select>
 <button id="reset">Reset</button></nav>
 <div id="workspace">
@@ -140,5 +140,5 @@ h1{font-size:26px;letter-spacing:-.7px;margin:0}.eyebrow{font-size:11px;letter-s
 </article></div>
 <details id="events"><summary>Recent transitions <span id="toast" aria-live="polite"></span></summary>
 <small>Opt in for new Confirmed, Ready and Open events across all symbols while this tab is connected. Browser notifications require permission. No Discord messages.</small><div id="log"></div></details>
-<footer>Totals count contracts across the full market. Each row shows its highest-ranked matching setup or the current 4H range. Stage order is Ready, Open, Confirmed, then provisional sweeps. Ranking is for navigation only. Candles refresh on the scan cycle. Live ticks update the last price separately. Rolling 900-bar snapshots can miss earlier signals.</footer>
+<footer>Totals count contracts across the full market. Each row shows its highest-ranked matching setup or a current range preview. A preview below 1× body / prior ATR cannot become a CRT setup. Stage order is Ready, Open, Confirmed, then provisional sweeps. Ranking is for navigation only. Candles refresh on the scan cycle. Live ticks update the last price separately. Rolling 900-bar snapshots can miss earlier signals.</footer>
 </main><script src="/watch.js"></script></body></html>

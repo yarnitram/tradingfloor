@@ -54,7 +54,7 @@ function updateList(reset=false){
   cell(name,'small',r.tick?(data.now-r.tick)+'s ago':'No tick')
   const s=top.s
   const stage=cell(tr,'td',top.stage,s?.side===1?'up':s?.side===-1?'down':top.stage==='Unavailable'?'gold':'')
-  cell(stage,'small',s?[side(s.side),s.signal?.kind].join(' '):r.sweep?setupFrame.toUpperCase()+' range':'')
+  cell(stage,'small',s?[side(s.side),s.signal?.kind].join(' '):r.sweep?setupFrame.toUpperCase()+' preview':'')
   cell(tr,'td',fmt(r.price));cell(tr,'td',ratio(top.atr))
   tr.onclick=()=>selectPair(r.symbol)
   tr.onkeydown=e=>{if(e.key==='Enter')tr.click()}
@@ -260,7 +260,7 @@ for(const b of document.querySelectorAll('[data-tf]'))b.onclick=()=>{
 }
 new ResizeObserver(paint).observe(canvas)
 for(const id of options)$(id).oninput=()=>updateList(true)
-$('reset').onclick=()=>{for(const id of options){if(id==='find')$(id).value='';else $(id).selectedIndex=0}updateList(true)}
+$('reset').onclick=()=>{for(const id of options){if(id==='find')$(id).value='';else if(id==='atr')$(id).value='1';else $(id).selectedIndex=0}updateList(true)}
 $('notify').onclick=async()=>{
  alerts=!alerts
  $('notify').setAttribute('aria-pressed',alerts)
