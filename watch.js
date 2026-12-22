@@ -146,8 +146,12 @@ function paint(){
  const lines=levels(),right=w-(w<500?100:124),dx=right/bars.length
  let min=Math.min(...bars.map(x=>x[3]),...lines.map(x=>x[1]))
  let max=Math.max(...bars.map(x=>x[2]),...lines.map(x=>x[1]))
- const pad=(max-min||min*.01)*.09;min-=pad;max+=pad
- const y=p=>12+(h-48)*(max-p)/(max-min||1)
+ const logScale=min>0
+ if(logScale){
+  min=Math.log(min);max=Math.log(max)
+ }
+ const pad=(max-min||Math.abs(min)*.01)*.09;min-=pad;max+=pad
+ const y=p=>12+(h-48)*(max-(logScale?Math.log(p):p))/(max-min||1)
  const x=i=>(i+.5)*dx
  function line(a,b,c,d,color,dash=[]){
   ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();ctx.setLineDash([])

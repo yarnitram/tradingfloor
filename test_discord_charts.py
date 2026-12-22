@@ -114,7 +114,7 @@ class Attachments(unittest.TestCase):
         t=dict(self.event,side=1,bias={'4h':'Bearish','15m':'Bullish','5m':'Neutral'},
                levels=dict(entry=10,sl=9,tp=13),signal=dict(origin=8,wick=12,broken=11,kind='MSS'))
         self.assertEqual(lifecycle.reward(t),'1 : 3.00')
-        self.assertAlmostEqual(lifecycle.retrace(t),9.528)
+        self.assertAlmostEqual(lifecycle.retrace(t),12*(8/12)**.618)
         bars=[Bar(i*300,10,11,9,10) for i in range(201)]
         self.assertNotIn('EMA200',charts.context(t,bars[:199]))
         self.assertIn('at 5m EMA200',charts.context(t,bars))

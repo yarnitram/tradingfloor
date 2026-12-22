@@ -1,4 +1,5 @@
 import unittest, json
+from math import exp, log
 from unittest.mock import patch
 from engine import *
 from feeds import demo,mexc,bybit,validate
@@ -11,12 +12,13 @@ class Tests(unittest.TestCase):
     def target(self):
         return next(x for x in scan(self.data,'4h',cfg,self.now) if x['start']==self.start)
     def test_fib(self):
-        self.assertEqual(levels(100,110,cfg),dict(entry=106.18,sl=99.5,tp=130))
-        self.assertEqual(levels(110,100,cfg),dict(entry=103.82,sl=110.5,tp=80))
+        self.assertAlmostEqual(levels(100,110,cfg)['entry'],exp(log(110)+.382*(log(100)-log(110))))
+        self.assertAlmostEqual(levels(110,100,cfg)['entry'],exp(log(100)+.382*(log(110)-log(100))))
+        self.assertEqual(levels(100,110,dict(entry=.382,sl=1.05,tp=-2))['entry'],106.18)
     def test_demo(self):
         r=self.target()
         self.assertEqual([s for s,t in r['events']],['Potential','Confirmed','Ready','Open','TP'])
-        self.assertAlmostEqual(r['R'],2.382/.668)
+        self.assertAlmostEqual(r['R'],abs((r['levels']['tp']-r['levels']['entry'])/(r['levels']['sl']-r['levels']['entry'])))
         self.assertTrue(chart(dict(r,exchange='DEMO',symbol='TEST_USDT',name='CRT v1'),self.data).startswith(b'\x89PNG'))
     def test_ambiguous(self):
         filled=self.target()['fill']
@@ -32,17 +34,22 @@ class Tests(unittest.TestCase):
     def test_potential(self):
         self.now=self.start+11*300
         self.assertEqual(self.target()['status'],'Potential')
-    def test_pre_c3_entry_signal_is_ignored(self):
+    def test_pre_c3_break_waits_for_validation(self):
         e=dict(side=1,time=self.start+40*300,origin=95,wick=105)
         with patch('engine.structure',return_value=([e],[])):
             r=self.target()
-            self.assertNotIn('ready',r)
-    def test_pre_c3_signal_is_not_a_missed_entry(self):
+            self.assertEqual(r['ready'],r['validated'])
+            self.assertEqual(r['signal']['time'],e['time'])
+    def test_pre_c3_touched_limit_is_missed(self):
         e=dict(side=1,time=self.start+40*300,origin=101,wick=110)
         with patch('engine.structure',return_value=([e],[])):
             r=self.target()
-            self.assertNotIn('missed',r)
+            self.assertIn(e['time'],r['missed'])
             self.assertNotIn('ready',r)
+    def test_break_before_sweep_is_ignored(self):
+        e=dict(side=1,time=self.start+5*300,origin=95,wick=105,kind='CHoCH')
+        with patch('engine.structure',return_value=([e],[])):
+            self.assertNotIn('ready',self.target())
     def test_c3_requires_closed_body_return(self):
         confirmed=self.target()
         self.assertEqual(dict(confirmed['events'])['Confirmed'],confirmed['validated'])

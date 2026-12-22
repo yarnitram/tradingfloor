@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from io import BytesIO
+from math import log
 import os
 from PIL import Image, ImageDraw, ImageFont
 from lifecycle import price, reward, retrace, explanation
@@ -67,8 +68,10 @@ def crt_panel(img,r,bars,y):
     bottom,top=y+303,y+80
     lo=min(low,min(b.l for b in candles))
     hi=max(high,max(b.h for b in candles))
+    log_scale=lo>0
+    if log_scale: lo,hi=log(lo),log(hi)
     def Y(p):
-        return round(bottom-(p-lo)/(hi-lo or 1)*(bottom-top))
+        return round(bottom-((log(p) if log_scale else p)-lo)/(hi-lo or 1)*(bottom-top))
     for j in range(5):
         yy=top+j*(bottom-top)/4
         d.line((left,yy,right,yy),fill=STROKE)
@@ -184,9 +187,12 @@ def chart(r,data):
     text(1008,356,'CLOSE   '+price(bars[-1].c),17,WHITE,True,right=True)
     left,right,top,bottom=68,1011,411,765
     values=[entry,sl,tp]+[p for b in bars for p in (b.l,b.h)]
-    lo,hi=min(values),max(values)
+    price_lo,price_hi=min(values),max(values)
+    lo,hi=price_lo,price_hi
+    log_scale=lo>0
+    if log_scale: lo,hi=log(lo),log(hi)
     def Y(p):
-        return round(bottom-(bottom-top)*(p-lo)/(hi-lo or 1))
+        return round(bottom-(bottom-top)*((log(p) if log_scale else p)-lo)/(hi-lo or 1))
     for i in range(6):
         y=top+i*(bottom-top)/5
         d.line((left,y,right,y),fill=STROKE)
@@ -202,7 +208,7 @@ def chart(r,data):
         a,b=sorted((Y(entry),Y(level)))
         d.rectangle((end,a,right,b),fill=shade)
     broken=r.get('signal',{}).get('broken')
-    if broken is not None and lo<=broken<=hi:
+    if broken is not None and price_lo<=broken<=price_hi:
         y=Y(broken)
         for x in range(left,end,12):
             d.line((x,y,x+5,y),fill=MUTED)
@@ -214,7 +220,7 @@ def chart(r,data):
         d.rectangle((x-dx*.32,a,x+dx*.32,max(z,a+2)),fill=c)
     levels=[(sl,'SL',RED),(entry,'ENTRY',GREEN),(tp,'TP',GREEN)]
     alt=retrace(r)
-    if alt is not None and lo<=alt<=hi:
+    if alt is not None and price_lo<=alt<=price_hi:
         levels.append((alt,'0.618',GOLD))
     previous=top-36
     for i,(p,key,c) in enumerate(sorted(levels,reverse=True)):

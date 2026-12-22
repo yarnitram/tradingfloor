@@ -1,6 +1,7 @@
 """All timestamps are UTC seconds. Bars labelled by OPEN time."""
 from typing import NamedTuple
 from bisect import bisect_left
+from math import log, exp
 
 class Bar(NamedTuple):
     t:int
@@ -70,6 +71,9 @@ def gaps(bars,side):
     return out
 
 def levels(origin,wick,cfg):
+    if cfg.get('log_fib') and origin>0 and wick>0:
+        return {k:round(exp(log(wick)+(log(origin)-log(wick))*cfg[k]),12)
+                for k in ('entry','sl','tp')}
     return {k:round(wick+(origin-wick)*cfg[k],12) for k in ('entry','sl','tp')}
 
 def hit(b,price,d):
@@ -189,15 +193,15 @@ def scan(data,frame,cfg,now):
             invalidated=next((x.t+sec for x in post if opposite_sweep(x,r['range'],d)),None)
             for e in changes:
                 t=e['time']
-                if e['side']!=d or t<validated or t>=r['expires']: continue
+                if e['side']!=d or t<swept or t>=r['expires']: continue
                 if cfg.get('entry_kinds') and e['kind'] not in cfg['entry_kinds']: continue
                 if invalidated is not None and t>=invalidated: break
                 lv=levels(e['origin'],e['wick'],cfg)
-                if any(hit(x,lv['entry'],d) for x in segment if x.t>=t):
+                ready=max(t,validated)
+                if any(hit(x,lv['entry'],d) for x in bars if t<=x.t and x.t+sec<=ready):
                     r.setdefault('missed',[]).append(t)
                     continue
-                ready=t
-                r.update(levels=lv,signal=e,early=t<end,ready=ready)
+                r.update(levels=lv,signal=e,early=t<validated,ready=ready)
                 mark('Ready',ready)
                 break
             snap=r.get('ready',validated)
