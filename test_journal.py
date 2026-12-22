@@ -104,6 +104,42 @@ class Journal(unittest.TestCase):
         self.run_scan([Bar(300,9,10,9,10),Bar(600,10,10,7,8)])
         self.assertEqual(self.stats()['counts'],dict(TP=1))
 
+    def test_tp2_touch_does_not_close_trade_before_tp1(self):
+        trade=dict(self.t,status='Open',fill=300,cursor=600,
+                   levels=dict(entry=10,sl=9,tp=13,tp2=11))
+        j.advance(trade,[Bar(600,10,11,9.5,10.8)],900)
+        self.assertEqual(trade['status'],'Open')
+        self.assertEqual(trade['first_target'],'TP2')
+        self.assertEqual(trade['tp2_hit'],900)
+        j.advance(trade,[Bar(900,11,13,10.5,12)],1200)
+        self.assertEqual(trade['status'],'TP')
+        self.assertEqual(trade['R'],3)
+        self.assertEqual(trade['first_target'],'TP2')
+
+    def test_tp1_first_is_terminal(self):
+        trade=dict(self.t,status='Open',fill=300,cursor=600,
+                   levels=dict(entry=10,sl=9,tp=13,tp2=14))
+        j.advance(trade,[Bar(600,10,13,9.5,12)],900)
+        self.assertEqual(trade['status'],'TP')
+        self.assertEqual(trade['first_target'],'TP1')
+        self.assertNotIn('tp2_hit',trade)
+
+    def test_same_candle_tp2_and_stop_has_unknown_order(self):
+        trade=dict(self.t,status='Open',fill=300,cursor=600,
+                   levels=dict(entry=10,sl=9,tp=13,tp2=11))
+        j.advance(trade,[Bar(600,10,11,9,10)],900)
+        self.assertEqual(trade['status'],'SL')
+        self.assertEqual(trade['first_target'],'Same candle; order unknown')
+        self.assertNotIn('tp2_hit',trade)
+
+    def test_tp2_milestone_emits_once_and_keeps_open(self):
+        self.t['levels']['tp2']=11
+        self.run_scan([self.fill],now=600)
+        events=self.run_scan([Bar(600,10,11,9.5,10.8)],now=900)
+        self.assertEqual([e['status'] for e in events],['TP2 hit'])
+        self.assertEqual(self.stats()['counts'],{'Open':1})
+        self.assertEqual(self.run_scan([Bar(600,10,11,9.5,10.8)],now=900),[])
+
     @patch.dict('os.environ',{'TFMARKET_DISCORD_WEBHOOK':''})
     @patch('urllib.request.build_opener')
     def test_digest(self, opener):

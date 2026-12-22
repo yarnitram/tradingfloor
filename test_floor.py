@@ -17,6 +17,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(levels(100,110,dict(entry=.382,sl=1.05,tp=-2))['entry'],106.18)
     def test_demo(self):
         r=self.target()
+        ref=next(b for b in self.data['4h'] if b.t==r['start']-14400)
+        self.assertEqual(r['levels']['tp2'],ref.h if r['side']==1 else ref.l)
         self.assertEqual([s for s,t in r['events']],['Potential','Confirmed','Ready','Open','TP'])
         self.assertAlmostEqual(r['R'],abs((r['levels']['tp']-r['levels']['entry'])/(r['levels']['sl']-r['levels']['entry'])))
         self.assertTrue(chart(dict(r,exchange='DEMO',symbol='TEST_USDT',name='CRT v1'),self.data).startswith(b'\x89PNG'))

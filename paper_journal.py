@@ -42,6 +42,7 @@ def advance(trade, bars, now):
             break
         end = b.t + 300
         trade['cursor'] = end
+        already_open = trade['status'] == 'Open'
         if trade['status'] == 'Ready':
             if b.t >= trade['expires']:
                 trade.update(status='Expired', updated=trade['expires'])
@@ -56,6 +57,27 @@ def advance(trade, bars, now):
                 continue
             trade.update(status='Open', fill=end, updated=end)
         stop, win = hit(b, lv['sl'], d), hit(b, lv['tp'], -d)
+        tp2 = already_open and 'tp2' in lv and hit(b, lv['tp2'], -d)
+        tp2_uncertain=bool(tp2 and stop)
+        if tp2 and (stop or (win and not 0<d*(lv['tp2']-lv['entry'])<d*(lv['tp']-lv['entry']))):
+            # Do not claim a TP2 milestone after the full exit, or when
+            # an opposing stop in the same candle makes ordering unknown.
+            tp2=False
+        if tp2 and 'tp2_hit' not in trade:
+            trade['tp2_hit'] = end
+        if tp2_uncertain and 'first_target' not in trade:
+            trade['first_target']='Same candle; order unknown'
+        if already_open and (win or tp2) and 'first_target' not in trade:
+            if stop and win:
+                trade['first_target']='Same candle; order unknown'
+            elif win and tp2:
+                distance1=d*(lv['tp']-lv['entry'])
+                distance2=d*(lv['tp2']-lv['entry'])
+                trade['first_target'] = ('TP2' if 0<distance2<distance1 else
+                                         'TP1' if 0<distance1<distance2 else
+                                         'Same candle; order unknown')
+            else:
+                trade['first_target']='TP1' if win else 'TP2'
         if stop or win:
             if win and (stop or trade['fill'] == end):
                 trade.update(status='Ambiguous', updated=end)
@@ -80,9 +102,14 @@ def record(db, cohort, sym, candidates, bars, now):
                                AND status IN ('Ready','Open')""", (key,sym)).fetchall():
         t = json.loads(body)
         previous = t['status']
+        previous_tp2=t.get('tp2_hit')
         advance(t,bars,now)
         db.execute('UPDATE paper SET status=?, cursor=?, body=? WHERE k=? AND symbol=? AND setup=?',
                    (t['status'],t['cursor'],json.dumps(t),key,sym,t['id']))
+        if t.get('tp2_hit') and not previous_tp2:
+            milestone=dict(t,status='TP2 hit',updated=t['tp2_hit'])
+            milestone.pop('R',None)
+            events.append(milestone)
         if t['status'] != previous:
             if previous=='Ready' and 'fill' in t and t['status']!='Open':
                 opened=dict(t,status='Open',updated=t['fill'])

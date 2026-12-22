@@ -11,7 +11,7 @@ DARK='TFMARKET_DARK_WEBHOOK'
 DARK_JOURNAL='TFMARKET_DARK_JOURNAL_WEBHOOK'
 STAGES=('Confirmed','Ready','Open')
 WATCH_STAGES=('Reference','Swept')
-OUTCOMES=('TP','SL','Expired','Failed CRT')
+OUTCOMES=('TP','TP2 hit','SL','Expired','Failed CRT')
 
 
 def large(t):

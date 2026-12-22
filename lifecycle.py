@@ -76,7 +76,10 @@ def explanation(t):
         lines.append(f"{small} {sig['kind']} {cross} {price(sig['broken'])} confirmed the setup.")
     else:
         lines.append('The original structure break was not recorded.')
-    lines.append(f"0.382 entry at {price(lv['entry'])} · Stop at {price(lv['sl'])} · Target at {price(lv['tp'])}")
+    target=f"TP1 at {price(lv['tp'])}"
+    if 'tp2' in lv:
+        target+=f" · TP2 at C1 {'high' if long else 'low'} {price(lv['tp2'])}"
+    lines.append(f"0.382 entry at {price(lv['entry'])} · Stop at {price(lv['sl'])} · {target}")
     return lines
 
 
@@ -137,9 +140,16 @@ def line(t):
     link=f' [First alert]({root})' if LINK.fullmatch(root) else ''
     symbol='$'+t['symbol'].removesuffix('_USDT')
     lines=[f"**{direction} {symbol} · {frame.upper()} CRT** · {path}{result} · {stamp} PHT{link}",
-           f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · R:R {reward(t)}"]
+           f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP1 {price(lv['tp'])}"+
+           (f" · TP2 {price(lv['tp2'])} (C1 {'high' if t['side']==1 else 'low'})" if 'tp2' in lv else '')+
+           f" · R:R {reward(t)}"]
+    if t.get('first_target'):
+        lines.append('First target touched: '+t['first_target']+
+                     (f" · TP2 touched {datetime.fromtimestamp(t['tp2_hit'],PHT).strftime('%d %b %H:%M')} PHT" if t.get('tp2_hit') else ''))
     if t['status']=='Failed CRT':
         lines.append('Both C1 extremes were swept before entry. Setup rejected without a fill.')
+    if t['status']=='TP2 hit':
+        lines.append('C1 boundary touched. The paper trade remains open; TP1 is the full exit.')
     if t.get('range'):
         lines.extend(explanation(t)[:-1])
         low,high=t['range']
@@ -186,7 +196,8 @@ def timeline(db, cohort, scope, symbol='', phase='', offset=0):
             if receipt_row:
                 state,root,latest=receipt_row
         items.append(dict(symbol=t['symbol'],side=t['side'],status=t['status'],levels=t['levels'],
-                          stages=stages(t),result=t.get('R'),costs=net_trade(t),delivery=state or 'No receipt',
+                          stages=stages(t),result=t.get('R'),first_target=t.get('first_target'),
+                          tp2_hit=t.get('tp2_hit'),costs=net_trade(t),delivery=state or 'No receipt',
                           root=root if LINK.fullmatch(root or '') else None,
                           latest=latest if LINK.fullmatch(latest or '') else None))
     return dict(items=items,more=len(rows)>25)

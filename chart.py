@@ -44,7 +44,8 @@ def chart(r,data):
         bars=[b for b in data[tf] if b.t+TF[tf]<=limit or (limit>=b.t and limit<b.t+TF[tf] and b==data[tf][-1] and r["status"] in ("Potential","Open"))][-60 if kind=='EXECUTION' else -24:]
         lines=[]
         if kind=='EXECUTION':
-            lines=[(v,k.upper(),dict(entry=gold,sl=red,tp=green)[k]) for k,v in lv.items()]
+            lines=[(v,dict(tp='TP1',tp2='TP2').get(k,k.upper()),
+                    dict(entry=gold,sl=red,tp=green,tp2='#90c5ff')[k]) for k,v in lv.items()]
             if 'signal' in r: lines.append((r['signal']['broken'],'Break','#abb6ff'))
         if kind=='CRT': lines=[(v,k,gold) for v,k in zip(r['range'],['Low','High'])]
         if kind=='ZONES':

@@ -81,7 +81,10 @@ function levels(){
  if(!r||!valid(r))return []
  const bounds=s?s.range:[r.lo,r.hi],a=[]
  if(bounds)a.push(['CRH',bounds[1],'#80baff'],['CRL',bounds[0],'#80baff'])
- if(s?.levels)a.push(['Entry',s.levels.entry,'#ffd078'],['SL',s.levels.sl,'#ff867f'],['TP',s.levels.tp,'#52dfba'])
+ if(s?.levels){
+  a.push(['Entry',s.levels.entry,'#ffd078'],['SL',s.levels.sl,'#ff867f'],['TP1',s.levels.tp,'#52dfba'])
+  if(s.levels.tp2!=null)a.push(['TP2 · C1 '+(s.side===1?'high':'low'),s.levels.tp2,'#80baff'])
+ }
  return a
 }
 function detail(){
@@ -381,7 +384,7 @@ function showJournal({journal:j,discord,completed,discord_at,discord_queue,disco
  if(!j.recent.length)list.textContent='Waiting for the first new Ready setup.'
  for(const t of j.recent){
   const v=t.levels
-  cell(list,'div',[date(t.updated),t.symbol,side(t.side),t.status,'Entry '+fmt(v.entry),'SL '+fmt(v.sl),'TP '+fmt(v.tp),t.R==null?'':fmt(t.R)+'R'].filter(Boolean).join(' · '),t.status==='TP'?'up':t.status==='SL'?'down':'')
+  cell(list,'div',[date(t.updated),t.symbol,side(t.side),t.status,'Entry '+fmt(v.entry),'SL '+fmt(v.sl),'TP1 '+fmt(v.tp),v.tp2==null?'':'TP2 '+fmt(v.tp2),t.first_target?'First target '+t.first_target:'',t.tp2_hit?'TP2 touched '+date(t.tp2_hit)+' UTC':'',t.R==null?'':fmt(t.R)+'R'].filter(Boolean).join(' · '),t.status==='TP'?'up':t.status==='SL'?'down':'')
  }
 }
 let lastScan=0
@@ -435,7 +438,8 @@ async function loadTimeline(){
     cell(box,'div','Est. net '+fmt(c.netR)+'R · Fees '+fmt(c.feeR)+'R · Slippage '+fmt(c.slippageR)+'R · Funding '+fmt(c.fundingR)+'R',c.netR<0?'down':'up')
    }
    const lv=t.levels
-   cell(box,'div','Entry '+fmt(lv.entry)+' · SL '+fmt(lv.sl)+' · TP '+fmt(lv.tp),'muted')
+   cell(box,'div','Entry '+fmt(lv.entry)+' · SL '+fmt(lv.sl)+' · TP1 '+fmt(lv.tp)+(lv.tp2==null?'':' · TP2 '+fmt(lv.tp2)),'muted')
+   if(t.first_target||t.tp2_hit)cell(box,'div',[t.first_target?'First target '+t.first_target:'',t.tp2_hit?'TP2 touched '+date(t.tp2_hit)+' UTC':''].filter(Boolean).join(' · '),'muted')
    cell(box,'span','Discord · '+t.delivery+'  ')
    for(const [label,url] of [['First alert',t.root],['Last sent',t.latest===t.root?null:t.latest]]){
     if(!url)continue

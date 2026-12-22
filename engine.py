@@ -197,6 +197,8 @@ def scan(data,frame,cfg,now):
                 if cfg.get('entry_kinds') and e['kind'] not in cfg['entry_kinds']: continue
                 if invalidated is not None and t>=invalidated: break
                 lv=levels(e['origin'],e['wick'],cfg)
+                if frame=='4h' and cfg.get('tp2_boundary'):
+                    lv['tp2']=ref.h if d==1 else ref.l
                 ready=max(t,validated)
                 if any(hit(x,lv['entry'],d) for x in bars if t<=x.t and x.t+sec<=ready):
                     r.setdefault('missed',[]).append(t)

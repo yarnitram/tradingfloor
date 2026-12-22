@@ -186,7 +186,7 @@ def chart(r,data):
     text(72,356,small.upper()+'   /   EXECUTION',17,MUTED,True)
     text(1008,356,'CLOSE   '+price(bars[-1].c),17,WHITE,True,right=True)
     left,right,top,bottom=68,1011,411,765
-    values=[entry,sl,tp]+[p for b in bars for p in (b.l,b.h)]
+    values=[entry,sl,tp]+([lev['tp2']] if 'tp2' in lev else [])+[p for b in bars for p in (b.l,b.h)]
     price_lo,price_hi=min(values),max(values)
     lo,hi=price_lo,price_hi
     log_scale=lo>0
@@ -218,7 +218,9 @@ def chart(r,data):
         d.line((x,Y(b.h),x,Y(b.l)),fill=c,width=2)
         a,z=sorted((Y(b.o),Y(b.c)))
         d.rectangle((x-dx*.32,a,x+dx*.32,max(z,a+2)),fill=c)
-    levels=[(sl,'SL',RED),(entry,'ENTRY',GREEN),(tp,'TP',GREEN)]
+    levels=[(sl,'SL',RED),(entry,'ENTRY',GREEN),(tp,'TP1',GREEN)]
+    if 'tp2' in lev:
+        levels.append((lev['tp2'],'TP2 · C1 '+('HIGH' if r['side']==1 else 'LOW'),BLUE))
     alt=retrace(r)
     if alt is not None and price_lo<=alt<=price_hi:
         levels.append((alt,'0.618',GOLD))
@@ -229,7 +231,7 @@ def chart(r,data):
         previous=pos
         d.line((end,y,end+22,y,end+32,pos),fill=c,width=2)
         text(end+40,pos-7,key+'  '+price(p),17,c,True,220)
-    for i,(key,value) in enumerate([('ENTRY',price(entry)),('STOP',price(sl)),('TARGET',price(tp)),('R  :  R',reward(r))]):
+    for i,(key,value) in enumerate([('ENTRY',price(entry)),('STOP',price(sl)),('TP1',price(tp)),('R  :  R',reward(r))]):
         x=46+i*250
         box(x,854,x+237,973,PANEL,GOLD if i==3 else STROKE)
         text(x+17,875,key,17,GOLD,True)
