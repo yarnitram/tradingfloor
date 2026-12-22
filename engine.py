@@ -169,9 +169,11 @@ def scan(data,frame,cfg,now):
             swept=next((min(now,x.t+sec) for x in segment if (x.l<ref.l if d==1 else x.h>ref.h)),None)
             if not swept: continue
             validated=end+TF[frame]
+            entry_expires=validated+cfg['hours']*3600
+            signal_deadline=min(entry_expires,validated+TF['4h']) if frame=='4h' else entry_expires
             r=dict(id=f'{frame}-{b.t}-{d}',frame=frame,mid=mid,small=small,side=d,
                    start=b.t,close=end,validated=validated,
-                   expires=validated+cfg['hours']*3600,range=[ref.l,ref.h],events=[])
+                   expires=signal_deadline,range=[ref.l,ref.h],events=[])
             results.append(r)
             def mark(state,t):
                 r.update(status=state,updated=t)
@@ -189,18 +191,18 @@ def scan(data,frame,cfg,now):
                 mark('Failed CRT',validated)
                 continue
             mark('Confirmed',validated)
-            post=[x for x in bars if end<=x.t<r['expires']]
+            post=[x for x in bars if end<=x.t<entry_expires]
             opposite=next((x.t+sec for x in post if opposite_sweep(x,r['range'],d)),None)
             # Once C3 has confirmed, a completed candle on the CRT timeframe
             # closing beyond the swept C1 edge ends the pending setup.
             same_side_close=next((x.t+TF[frame] for x in big
-                                  if validated<=x.t and x.t+TF[frame]<=min(now,r['expires'])
+                                  if validated<=x.t and x.t+TF[frame]<=min(now,entry_expires)
                                   and (x.c<ref.l if d==1 else x.c>ref.h)),None)
             invalidated=min((t for t in (opposite,same_side_close)
                              if t is not None),default=None)
             for e in changes:
                 t=e['time']
-                if e['side']!=d or t<swept or t>=r['expires']: continue
+                if e['side']!=d or t<swept or t>signal_deadline: continue
                 if cfg.get('entry_kinds') and e['kind'] not in cfg['entry_kinds']: continue
                 if invalidated is not None and t>=invalidated: break
                 lv=levels(e['origin'],e['wick'],cfg)
@@ -211,6 +213,7 @@ def scan(data,frame,cfg,now):
                     r.setdefault('missed',[]).append(t)
                     continue
                 r.update(levels=lv,signal=e,early=t<validated,ready=ready)
+                r['expires']=entry_expires
                 mark('Ready',ready)
                 break
             snap=r.get('ready',validated)
@@ -242,7 +245,8 @@ def scan(data,frame,cfg,now):
                             mark('SL' if stop else 'TP',x.t+sec)
                             r['R']=-1 if stop else abs((lv['tp']-lv['entry'])/(lv['sl']-lv['entry']))
                         break
-            if invalidated is not None and 'fill' not in r and r['status']!='Failed CRT' and now>=invalidated:
+            if (invalidated is not None and 'fill' not in r and r['status']!='Failed CRT'
+                    and ('levels' in r or invalidated<=signal_deadline) and now>=invalidated):
                 mark('Failed CRT',invalidated)
             if r['status'] not in ('Failed CRT',) and 'fill' not in r and now>=r['expires']:
                 mark('Expired',r['expires'])

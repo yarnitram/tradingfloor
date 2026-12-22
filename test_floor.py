@@ -94,14 +94,34 @@ class Tests(unittest.TestCase):
         i=next(i for i,b in enumerate(self.data['4h']) if b.t==original['validated'])
         bar=self.data['4h'][i]
         self.data['4h'][i]=bar._replace(l=original['range'][0]-2,c=original['range'][0]+.1)
+        self.now-=300
         with patch('engine.structure',return_value=([],[])), patch('engine.opposite_sweep',return_value=False):
             self.assertEqual(self.target()['status'],'Confirmed')
+        self.now+=300
         self.data['4h'][i]=bar._replace(l=original['range'][0]-2,c=original['range'][0]-1)
         with patch('engine.structure',return_value=([],[])), patch('engine.opposite_sweep',return_value=False):
             result=self.target()
         self.assertEqual(result['status'],'Failed CRT')
         self.assertEqual(result['updated'],self.now)
         self.assertNotIn('ready',result)
+    def test_confirmed_waits_only_one_more_4h_candle_for_break(self):
+        original=self.target()
+        deadline=original['validated']+TF['4h']
+        with patch('engine.structure',return_value=([],[])), patch('engine.opposite_sweep',return_value=False):
+            self.now=deadline-300
+            waiting=self.target()
+            self.assertEqual(waiting['status'],'Confirmed')
+            self.assertEqual(waiting['expires'],deadline)
+            self.now=deadline
+            expired=self.target()
+            self.assertEqual(expired['status'],'Expired')
+            self.assertEqual(expired['updated'],deadline)
+        self.now=deadline
+        ready_event=dict(side=1,time=deadline,origin=95,wick=105,kind='MSS')
+        with patch('engine.structure',return_value=([ready_event],[])), patch('engine.opposite_sweep',return_value=False):
+            ready=self.target()
+        self.assertEqual(ready['status'],'Ready')
+        self.assertEqual(ready['expires'],original['validated']+cfg['hours']*3600)
     def test_no_future_pivots(self):
         bars=self.data['5m']
         for i in range(20,len(bars),13):
