@@ -190,7 +190,14 @@ def scan(data,frame,cfg,now):
                 continue
             mark('Confirmed',validated)
             post=[x for x in bars if end<=x.t<r['expires']]
-            invalidated=next((x.t+sec for x in post if opposite_sweep(x,r['range'],d)),None)
+            opposite=next((x.t+sec for x in post if opposite_sweep(x,r['range'],d)),None)
+            # Once C3 has confirmed, a completed candle on the CRT timeframe
+            # closing beyond the swept C1 edge ends the pending setup.
+            same_side_close=next((x.t+TF[frame] for x in big
+                                  if validated<=x.t and x.t+TF[frame]<=min(now,r['expires'])
+                                  and (x.c<ref.l if d==1 else x.c>ref.h)),None)
+            invalidated=min((t for t in (opposite,same_side_close)
+                             if t is not None),default=None)
             for e in changes:
                 t=e['time']
                 if e['side']!=d or t<swept or t>=r['expires']: continue
@@ -216,6 +223,9 @@ def scan(data,frame,cfg,now):
                     if x.t<ready or x.t>=now: continue
                     if 'fill' not in r:
                         if x.t>=r['expires']: break
+                        if invalidated is not None and x.t+sec>=invalidated:
+                            mark('Failed CRT',invalidated)
+                            break
                         if x.t+sec<=now and opposite_sweep(x,r['range'],d):
                             mark('Failed CRT',x.t+sec)
                             break
@@ -232,7 +242,7 @@ def scan(data,frame,cfg,now):
                             mark('SL' if stop else 'TP',x.t+sec)
                             r['R']=-1 if stop else abs((lv['tp']-lv['entry'])/(lv['sl']-lv['entry']))
                         break
-            elif invalidated is not None:
+            if invalidated is not None and 'fill' not in r and r['status']!='Failed CRT' and now>=invalidated:
                 mark('Failed CRT',invalidated)
             if r['status'] not in ('Failed CRT',) and 'fill' not in r and now>=r['expires']:
                 mark('Expired',r['expires'])

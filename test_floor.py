@@ -88,6 +88,20 @@ class Tests(unittest.TestCase):
             result=self.target()
         self.assertEqual(result['status'],'Failed CRT')
         self.assertNotIn('levels',result)
+    def test_later_4h_close_beyond_swept_c1_low_rejects_pending_setup(self):
+        original=self.target()
+        self.now=original['validated']+TF['4h']
+        i=next(i for i,b in enumerate(self.data['4h']) if b.t==original['validated'])
+        bar=self.data['4h'][i]
+        self.data['4h'][i]=bar._replace(l=original['range'][0]-2,c=original['range'][0]+.1)
+        with patch('engine.structure',return_value=([],[])), patch('engine.opposite_sweep',return_value=False):
+            self.assertEqual(self.target()['status'],'Confirmed')
+        self.data['4h'][i]=bar._replace(l=original['range'][0]-2,c=original['range'][0]-1)
+        with patch('engine.structure',return_value=([],[])), patch('engine.opposite_sweep',return_value=False):
+            result=self.target()
+        self.assertEqual(result['status'],'Failed CRT')
+        self.assertEqual(result['updated'],self.now)
+        self.assertNotIn('ready',result)
     def test_no_future_pivots(self):
         bars=self.data['5m']
         for i in range(20,len(bars),13):

@@ -67,6 +67,14 @@ class DailyCRT(unittest.TestCase):
         self.assertTrue(ready['early'])
         self.assertEqual(ready['signal']['time'],event['time'])
 
+    def test_later_daily_close_beyond_swept_c1_high_rejects_pending_setup(self):
+        day=TF['1d']
+        self.data['1d'].append(Bar(self.validated,102,113,100,111))
+        result=self.result(self.validated+day)
+        self.assertEqual(result['status'],'Failed CRT')
+        self.assertEqual(result['updated'],self.validated+day)
+        self.assertNotIn('ready',result)
+
     def test_early_limit_touch_is_missed(self):
         event=dict(time=self.c2+1800,side=-1,origin=110,wick=100,
                    broken=101,kind='CHoCH')
