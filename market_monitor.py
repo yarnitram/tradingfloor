@@ -179,10 +179,9 @@ class View(BaseHTTPRequestHandler):
                 html=html.replace('<a class="right up" href="/daily">Open 1D CRT ↗</a>',
                                   '<a class="right up" href="/">Open 4H CRT ↗</a>')
                 html=html.replace('<div id="totals"></div>',
-                                  '<p class="muted">1H FVG/iFVG is context · 15M CHoCH creates a 0.382 limit setup · closed daily candles only</p><div id="totals"></div>')
+                                  '<p class="muted">1H FVG/iFVG is context · 15M CHoCH/MSS after the sweep can create a log-fib 0.382 setup when C3 closes · TP1 −2 · TP2 opposite C1 boundary</p><div id="totals"></div>')
                 html=html.replace('id="labPanel">','id="labPanel" hidden>')
                 html=html.replace('4H body / ATR','1D body / ATR').replace('prior 4H Wilder ATR','prior 1D Wilder ATR')
-                html=html.replace('<option>MSS</option>','')
                 html=html.replace('<button data-tf="4h" aria-pressed="true">4H</button><button data-tf="15m">15m</button><button data-tf="5m">5m</button>',
                                   '<button data-tf="1d" aria-pressed="true">1D</button><button data-tf="1h">1H</button><button data-tf="15m">15m</button>')
                 html=html.replace('current 4H range','current 1D range')

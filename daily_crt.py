@@ -1,4 +1,4 @@
-"""Separate daily CRT paper setup using closed C3, 1H zones and 15M CHoCH."""
+"""Separate daily CRT paper setup using closed C3 and 15M structure breaks."""
 from engine import TF, reference_scores, scan
 import discord_routes as routing
 import fresh_start
@@ -6,7 +6,7 @@ import fresh_start
 
 CONFIG=dict(name='Daily CRT',engine='crt',profiles=['1d'],entry=.382,
             sl=1.05,tp=-2,hours=48,min_reference_atr=1,
-            entry_kinds=['CHoCH'])
+            log_fib=True,tp2_boundary=True)
 ACTIVE=('Ready','Open','Confirmed')
 
 

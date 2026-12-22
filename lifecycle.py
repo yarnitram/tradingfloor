@@ -55,7 +55,7 @@ def reward(t):
 def retrace(t):
     sig=t.get('signal') or {}
     if 'origin' in sig and 'wick' in sig:
-        if timeframe(t)=='4h' and sig['origin']>0 and sig['wick']>0:
+        if (timeframe(t)=='4h' or 'tp2' in t.get('levels',{})) and sig['origin']>0 and sig['wick']>0:
             return exp(log(sig['wick'])+.618*(log(sig['origin'])-log(sig['wick'])))
         return sig['wick']+.618*(sig['origin']-sig['wick'])
 

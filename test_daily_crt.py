@@ -1,4 +1,5 @@
 import unittest
+from math import exp, log
 from unittest.mock import patch
 
 from engine import Bar, TF, reference_scores, scan
@@ -8,7 +9,7 @@ class DailyCRT(unittest.TestCase):
     def setUp(self):
         day=TF['1d']
         self.cfg=dict(profiles=['1d'],hours=48,entry=.382,sl=1.05,tp=-2,
-                      min_reference_atr=1,entry_kinds=['CHoCH'])
+                      min_reference_atr=1,log_fib=True,tp2_boundary=True)
         self.c1=20*day
         self.c2=21*day
         self.c3=22*day
@@ -39,21 +40,39 @@ class DailyCRT(unittest.TestCase):
         self.data['1d'][-1]=self.data['1d'][-1]._replace(c=106)
         self.assertEqual(self.result(self.validated)['status'],'Failed CRT')
 
-    def test_choch_uses_fib_without_requiring_1h_zone(self):
+    def test_choch_and_mss_use_log_fib_without_requiring_1h_zone(self):
         event=dict(time=self.validated+900,side=-1,origin=110,wick=100,
                    broken=101,kind='CHoCH')
         result=self.result(self.validated+900,[event])
         self.assertEqual(result['status'],'Ready')
-        self.assertEqual(result['levels']['entry'],103.82)
+        self.assertAlmostEqual(result['levels']['entry'],exp(log(100)+.382*(log(110)-log(100))))
+        self.assertEqual(result['levels']['tp2'],90)
         self.assertEqual(result['zones'],{})
         self.assertEqual(result['small'],'15m')
         self.assertEqual(result['mid'],'1h')
-        self.assertNotIn('ready',self.result(self.validated+900,[dict(event,kind='MSS')]))
+        self.assertEqual(self.result(self.validated+900,[dict(event,kind='MSS')])['status'],'Ready')
         self.data['1h'][-3]=self.data['1h'][-3]._replace(h=103,l=100)
         self.data['1h'][-1]=self.data['1h'][-1]._replace(h=99,l=97)
         with_zone=self.result(self.validated+900,[event])
         self.assertEqual(with_zone['status'],'Ready')
         self.assertIn('FVG',with_zone['zones'])
+
+    def test_break_after_sweep_waits_for_c3_then_becomes_ready(self):
+        event=dict(time=self.c2+1800,side=-1,origin=120,wick=110,
+                   broken=101,kind='MSS')
+        self.assertNotIn('ready',self.result(self.validated-1,[event]))
+        ready=self.result(self.validated,[event])
+        self.assertEqual(ready['status'],'Ready')
+        self.assertEqual(ready['ready'],self.validated)
+        self.assertTrue(ready['early'])
+        self.assertEqual(ready['signal']['time'],event['time'])
+
+    def test_early_limit_touch_is_missed(self):
+        event=dict(time=self.c2+1800,side=-1,origin=110,wick=100,
+                   broken=101,kind='CHoCH')
+        result=self.result(self.validated,[event])
+        self.assertEqual(result['status'],'Confirmed')
+        self.assertIn(event['time'],result['missed'])
 
     def test_daily_card_shows_three_closed_daily_candles(self):
         import io
