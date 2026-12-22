@@ -30,6 +30,7 @@ class Attachments(unittest.TestCase):
             image.verify()
         with Image.open(io.BytesIO(png)) as image:
             self.assertEqual(image.getpixel((3,100)),(82,223,186))
+            self.assertEqual(image.getpixel((694,411)),(128,186,255))
         self.assertLess(len(png),900000)
 
     def test_legacy_and_cutoff(self):

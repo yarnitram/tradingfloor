@@ -87,6 +87,17 @@ function levels(){
  }
  return a
 }
+function fibLevels(s){
+ if(!s?.levels)return []
+ const lv=s.levels,signal=s.signal||{},out=[
+  ['1.05 SL',lv.sl,'#ff867f'],['0.382 Entry',lv.entry,'#80baff'],['−2 TP1',lv.tp,'#52dfba']]
+ if(lv.tp2!=null)out.push(['TP2 C1 '+(s.side===1?'high':'low'),lv.tp2,'#ffd078'])
+ if(signal.wick>0&&signal.origin>0){
+  const ref=lv.tp2!=null?signal.wick*Math.pow(signal.origin/signal.wick,.618):signal.wick+.618*(signal.origin-signal.wick)
+  out.push(['0.618 Ref',ref,'#ffd078'],['0 Wick',signal.wick,'#9badc3'],['1 Swing',signal.origin,'#9badc3'])
+ }
+ return out.filter(x=>Number.isFinite(x[1])&&x[1]>0)
+}
 function detail(){
  const {group,r,s,opt}=selection()
  $('title').textContent=r?r.symbol.replace('_',' / '):'No matching pairs'
@@ -131,7 +142,7 @@ async function loadChart(r,changed){
 }
 function position(){
  if(!chart)return
- span=Math.min(chart.bars.length,innerWidth<620?38:78)
+ span=Math.min(chart.bars.length,innerWidth<620?32:54)
  const s=selection().s
  const t=s&&(frame===setupFrame?s.start:s.ready||s.start+setupStep)
  const i=t?chart.bars.findIndex(x=>x[0]+chart.seconds>t):-1
@@ -146,42 +157,72 @@ function paint(){
  if(!chart){$('ohlc').textContent=symbol?'Waiting for candle data…':'';return}
  const bars=chart.bars.slice(Math.max(0,viewEnd-span),viewEnd)
  if(!bars.length)return
- const lines=levels(),right=w-(w<500?100:124),dx=right/bars.length
- let min=Math.min(...bars.map(x=>x[3]),...lines.map(x=>x[1]))
- let max=Math.max(...bars.map(x=>x[2]),...lines.map(x=>x[1]))
+ const {s,r}=selection(),lines=levels(),fib=fibLevels(s),hasBox=!!s?.levels
+ const right=hasBox?w-8:w-(w<500?100:124)
+ const candleRight=hasBox?Math.max(120,Math.round(w*(w<500?.53:.63))):right
+ const dx=candleRight/bars.length
+ let min=Math.min(...bars.map(x=>x[3]),...lines.map(x=>x[1]),...fib.map(x=>x[1]))
+ let max=Math.max(...bars.map(x=>x[2]),...lines.map(x=>x[1]),...fib.map(x=>x[1]))
  const logScale=min>0
  if(logScale){
   min=Math.log(min);max=Math.log(max)
  }
- const pad=(max-min||Math.abs(min)*.01)*.09;min-=pad;max+=pad
+ const pad=(max-min||Math.abs(min)*.01)*.045;min-=pad;max+=pad
  const y=p=>12+(h-48)*(max-(logScale?Math.log(p):p))/(max-min||1)
  const x=i=>(i+.5)*dx
- function line(a,b,c,d,color,dash=[]){
-  ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();ctx.setLineDash([])
+ function line(a,b,c,d,color,dash=[],width=1){
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1
  }
  function text(t,a,b,color){ctx.fillStyle=color;ctx.fillText(t,a,b)}
  ctx.font='11px system-ui'
- for(let i=0;i<6;i++)line(0,12+i*(h-48)/5,right,12+i*(h-48)/5,'#1b3043')
- const {s,r}=selection()
+ for(let i=0;i<6;i++)line(0,12+i*(h-48)/5,right,12+i*(h-48)/5,'#263849')
  const start=s?.start||r?.period
+ if(hasBox){
+  const entryY=y(s.levels.entry),slY=y(s.levels.sl),tpY=y(s.levels.tp)
+  for(const [targetY,color] of [[slY,'#54272f'],[tpY,'#12463d']]){
+   ctx.fillStyle=color;ctx.fillRect(candleRight,Math.min(entryY,targetY),right-candleRight,Math.abs(targetY-entryY))
+  }
+  ctx.strokeStyle='#80baff';ctx.lineWidth=1.5;ctx.strokeRect(candleRight,12,right-candleRight,h-48);ctx.lineWidth=1
+ }
  for(let i=0;i<bars.length;i++){
   const [t,o,hi,lo,c]=bars[i],color=c>=o?'#50d9b6':'#ff807d'
   if(t>=start-setupStep&&t<start+setupStep){
    ctx.fillStyle=t<start?'#639bff25':'#ffd07817';ctx.fillRect(i*dx,0,dx,h-30)
   }
-  line(x(i),y(hi),x(i),y(lo),color)
+  line(x(i),y(hi),x(i),y(lo),color,[],2)
   ctx.fillStyle=color
-  ctx.fillRect(x(i)-dx*.31,y(Math.max(o,c)),Math.max(1,dx*.62),Math.max(1,Math.abs(y(o)-y(c))))
+  ctx.fillRect(x(i)-dx*.35,y(Math.max(o,c)),Math.max(2,dx*.7),Math.max(2,Math.abs(y(o)-y(c))))
  }
- const labels=lines.map(([label,p,color])=>({label,p,color,pos:y(p)})).sort((a,b)=>a.pos-b.pos)
- let last=0
- labels.forEach(l=>{l.row=Math.max(last+17,l.pos);last=l.row})
- last=h-16
- for(const l of labels.reverse()){
-  l.row=Math.min(l.row,last-17);last=l.row
-  line(0,l.pos,right,l.pos,l.color,l.label.startsWith('CR')?[4,4]:[])
-  line(right,l.pos,right+6,l.row,l.color)
-  text(l.label+' '+fmt(l.p),right+8,l.row+4,l.color)
+ if(hasBox){
+  for(const [label,p,color] of lines.filter(x=>x[0].startsWith('CR'))){
+   line(0,y(p),candleRight,y(p),color,[5,4],1.5)
+   ctx.font='bold 10px system-ui';text(label,candleRight-27,y(p)-3,color)
+  }
+  const ordered=fib.map(([label,p,color])=>({label,p,color,pos:y(p)})).sort((a,b)=>a.pos-b.pos)
+  const gap=w<500?19:23
+  let last=12-gap
+  for(const l of ordered){l.row=Math.max(l.pos,last+gap,22);last=l.row}
+  const overflow=last-(h-47)
+  if(overflow>0)for(const l of ordered)l.row-=overflow
+  for(const l of ordered){
+   line(candleRight+2,l.pos,right-3,l.pos,l.color,[7,4],1.6)
+   line(right-7,l.pos,right-7,l.row,l.color,[],1.3)
+   ctx.fillStyle='#0b1824';ctx.fillRect(candleRight+6,l.row-gap*.62,right-candleRight-19,gap*.94)
+   ctx.font='bold '+(w<500?10:12)+'px system-ui'
+   ctx.save();ctx.beginPath();ctx.rect(candleRight+9,l.row-gap*.6,right-candleRight-24,gap);ctx.clip()
+   text(l.label+' '+fmt(l.p),candleRight+10,l.row+4,l.color);ctx.restore()
+  }
+ }else{
+  const labels=lines.map(([label,p,color])=>({label,p,color,pos:y(p)})).sort((a,b)=>a.pos-b.pos)
+  let last=0
+  labels.forEach(l=>{l.row=Math.max(last+17,l.pos);last=l.row})
+  last=h-16
+  for(const l of labels.reverse()){
+   l.row=Math.min(l.row,last-17);last=l.row
+   line(0,l.pos,right,l.pos,l.color,l.label.startsWith('CR')?[4,4]:[])
+   line(right,l.pos,right+6,l.row,l.color)
+   text(l.label+' '+fmt(l.p),right+8,l.row+4,l.color)
+  }
  }
  const step=Math.ceil(100/dx)
  for(let i=0;i<bars.length;i+=step)text(date(bars[i][0]),i*dx+3,h-8,'#9badc3')
@@ -200,7 +241,10 @@ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,v
 canvas.onpointermove=e=>{
  if(!chart)return
  hover=e.offsetX
- if(drag)viewEnd=Math.max(span,Math.min(chart.bars.length,drag[1]+Math.round((drag[0]-e.clientX)*span/Math.max(1,canvas.clientWidth-(canvas.clientWidth<500?100:124)))))
+ if(drag){
+  const width=selection().s?.levels?canvas.clientWidth*(canvas.clientWidth<500?.53:.63):canvas.clientWidth-(canvas.clientWidth<500?100:124)
+  viewEnd=Math.max(span,Math.min(chart.bars.length,drag[1]+Math.round((drag[0]-e.clientX)*span/Math.max(1,width))))
+ }
  paint()
 }
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null}

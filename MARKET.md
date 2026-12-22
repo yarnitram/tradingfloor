@@ -104,6 +104,8 @@ Ready and later cards show the forming successor 4H candle when closed 5m bars e
 
 The all-futures sender uses a 1080 × 1350 Trading Floor card with a 5m execution chart, stop and target shading, setup notes and bias at Ready. The 4H CRT and 0.382 entry rules are unchanged. The 0.618 level is a visual reference derived from the original swing and confirmation wick. R:R is gross from stored prices. The last closed 5m candle at the event supplies the displayed close and distance. EMA200 starts with a 200-bar mean, uses subsequent cached closes and is omitted when history is short. Bias alignment, zones and warnings are descriptive only. No external grade or win statistics are imported.
 
+The CRT Discord execution chart now shows 48 wider closed candles and a bordered shaded position box. Horizontal fib guides and labels sit inside that box for wick 0, swing 1, 0.382 entry, 0.618 reference, 1.05 stop, −2 TP1 and the C1-boundary TP2. The 4H and 1D dashboard charts use the same position box and guides when a setup with levels is selected. These are display changes only; the stored setup prices and paper outcomes are unchanged.
+
 Chart rendering stays on the delivery worker. Batches reserve space for the extra context. Missing cache still permits text delivery. The original BTC/ETH service and its separate renderer are unchanged.
 
 ## Discord routing and 4H panels

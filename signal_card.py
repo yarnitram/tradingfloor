@@ -169,7 +169,7 @@ def chart(r,data):
     frame=r.get('frame','4h')
     small='15m' if frame=='1d' else '5m'
     mid='1h' if frame=='1d' else '15m'
-    bars=data[small][-66:]
+    bars=data[small][-48:]
     text(48,43,'TRADING FLOOR    /    MEXC FUTURES',19,GREEN,True)
     text(1032,43,dt.strftime('%d %b %Y   ·   %H:%M PHT').upper(),19,MUTED,True,right=True)
     text(44,94,'$'+r['symbol'].removesuffix('_USDT'),82,WHITE,True,975)
@@ -183,54 +183,69 @@ def chart(r,data):
         text(1031,274,f'C1 BODY    {ratio:.4f}× ATR',20,MUTED,True,right=True)
 
     box(46,332,1034,828,PANEL,STROKE,23)
-    text(72,356,small.upper()+'   /   EXECUTION',17,MUTED,True)
+    text(72,356,small.upper()+'   /   EXECUTION   ·   LOG PRICE',19,WHITE,True)
     text(1008,356,'CLOSE   '+price(bars[-1].c),17,WHITE,True,right=True)
     left,right,top,bottom=68,1011,411,765
-    values=[entry,sl,tp]+([lev['tp2']] if 'tp2' in lev else [])+[p for b in bars for p in (b.l,b.h)]
+    signal=r.get('signal') or {}
+    anchors=[signal[k] for k in ('wick','origin') if signal.get(k) is not None]
+    values=[entry,sl,tp]+([lev['tp2']] if 'tp2' in lev else [])+anchors+[p for b in bars for p in (b.l,b.h)]
     price_lo,price_hi=min(values),max(values)
     lo,hi=price_lo,price_hi
     log_scale=lo>0
     if log_scale: lo,hi=log(lo),log(hi)
+    padding=(hi-lo or 1)*.045
+    lo-=padding;hi+=padding
     def Y(p):
         return round(bottom-(bottom-top)*((log(p) if log_scale else p)-lo)/(hi-lo or 1))
     for i in range(6):
         y=top+i*(bottom-top)/5
-        d.line((left,y,right,y),fill=STROKE)
-    end=746
+        d.line((left,y,right,y),fill='#2b3b4b')
+    end=694
     dx=(end-left)/len(bars)
     for i in range(4):
         x=left+i*(end-left)/3
-        d.line((x,top,x,bottom),fill=STROKE)
+        d.line((x,top,x,bottom),fill='#213242')
         stamp=datetime.fromtimestamp(bars[round(i*(len(bars)-1)/3)].t,PHT)
         text(x,789,stamp.strftime('%H:%M'),15,MUTED)
     text(1008,789,'PHT',15,MUTED,True,right=True)
-    for level,shade in ((sl,'#3a242b'),(tp,'#143a35')):
+    for level,shade in ((sl,'#51272e'),(tp,'#12443c')):
         a,b=sorted((Y(entry),Y(level)))
-        d.rectangle((end,a,right,b),fill=shade)
-    broken=r.get('signal',{}).get('broken')
+        d.rectangle((end,max(top,a),right,min(bottom,b)),fill=shade)
+    d.rectangle((end,top,right,bottom),outline=BLUE,width=2)
+    broken=signal.get('broken')
     if broken is not None and price_lo<=broken<=price_hi:
         y=Y(broken)
-        for x in range(left,end,12):
-            d.line((x,y,x+5,y),fill=MUTED)
+        for x in range(left,end,14):
+            d.line((x,y,x+8,y),fill='#c3cbd6',width=2)
+        text(78,max(top+5,min(bottom-27,y-27)),signal.get('kind','BREAK')+'  '+price(broken),17,WHITE,True,330)
     for i,b in enumerate(bars):
         x=left+(i+.5)*dx
         c=GREEN if b.c>=b.o else RED
-        d.line((x,Y(b.h),x,Y(b.l)),fill=c,width=2)
+        d.line((x,Y(b.h),x,Y(b.l)),fill=c,width=3)
         a,z=sorted((Y(b.o),Y(b.c)))
-        d.rectangle((x-dx*.32,a,x+dx*.32,max(z,a+2)),fill=c)
-    levels=[(sl,'SL',RED),(entry,'ENTRY',GREEN),(tp,'TP1',GREEN)]
+        d.rectangle((x-dx*.35,a,x+dx*.35,max(z,a+3)),fill=c)
+    levels=[(sl,'1.05  SL',RED),(entry,'0.382  ENTRY',BLUE),(tp,'−2  TP1',GREEN)]
     if 'tp2' in lev:
-        levels.append((lev['tp2'],'TP2 · C1 '+('HIGH' if r['side']==1 else 'LOW'),BLUE))
+        levels.append((lev['tp2'],'TP2  ·  C1 '+('HIGH' if r['side']==1 else 'LOW'),GOLD))
     alt=retrace(r)
-    if alt is not None and price_lo<=alt<=price_hi:
-        levels.append((alt,'0.618',GOLD))
-    previous=top-36
-    for i,(p,key,c) in enumerate(sorted(levels,reverse=True)):
-        y=Y(p)
-        pos=min(bottom-31*(len(levels)-i-1),max(y,previous+31))
-        previous=pos
-        d.line((end,y,end+22,y,end+32,pos),fill=c,width=2)
-        text(end+40,pos-7,key+'  '+price(p),17,c,True,220)
+    if alt is not None:
+        levels.append((alt,'0.618  REF',GOLD))
+    for key,label in (('wick','0  WICK'),('origin','1  SWING')):
+        if signal.get(key) is not None:
+            levels.append((signal[key],label,MUTED))
+    ordered=sorted(((Y(p),p,label,color) for p,label,color in levels),key=lambda row:row[0])
+    positions=[]
+    for actual,p,label,color in ordered:
+        positions.append(max(top+18,actual,positions[-1]+36 if positions else top+18))
+    if positions and positions[-1]>bottom-18:
+        shift=positions[-1]-(bottom-18)
+        positions=[v-shift for v in positions]
+    for (actual,p,label,color),at in zip(ordered,positions):
+        for x in range(end+2,right-2,12):
+            d.line((x,actual,min(x+7,right-2),actual),fill=color,width=2)
+        d.line((right-18,actual,right-18,at),fill=color,width=2)
+        d.rounded_rectangle((end+9,at-13,right-26,at+13),5,fill='#0c1823')
+        text(end+17,at-11,label+'  '+price(p),18,color,True,right-end-51)
     for i,(key,value) in enumerate([('ENTRY',price(entry)),('STOP',price(sl)),('TP1',price(tp)),('R  :  R',reward(r))]):
         x=46+i*250
         box(x,854,x+237,973,PANEL,GOLD if i==3 else STROKE)
