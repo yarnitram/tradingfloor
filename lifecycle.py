@@ -84,7 +84,7 @@ def explanation(t):
 
 
 def line(t):
-    if t.get('strategy')=='dark_system':
+    if t.get('strategy') in ('dark_system','ltf_dark_system'):
         lv=t['levels']
         direction='LONG' if t['side']==1 else 'SHORT'
         symbol='$'+t['symbol'].removesuffix('_USDT')
@@ -103,10 +103,13 @@ def line(t):
               'Expired':'Limit entry was not filled before expiry.',
               'Ambiguous':f"Stop and target ordering cannot be resolved from this {t['frame'].upper()} candle.",
               'Gap':'A candle gap prevented reliable status tracking.'}.get(t['status'],'')
-        return (f"**Dark System · {direction} {symbol} · {t['frame'].upper()}** · {t['status']}{result} · {stamp} PHT\n"
+        is_ltf=t['strategy']=='ltf_dark_system'
+        title='LTF Dark System' if is_ltf else 'Dark System'
+        page='ltf' if is_ltf else 'sweep'
+        return (f"**{title} · {direction} {symbol} · {t['frame'].upper()}** · {t['status']}{result} · {stamp} PHT\n"
                 f"Point A {price(signal['point_a'])} at {start} · BOS/IDM {price(signal['old'])} · CHoCH {price(signal['broken'])} at {ready} PHT\n"
                 f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · R:R 1 : {rr:.2f}{fill}\n"
-                f"{note} · [Chart and paper journal](https://13.229.106.189/sweep)")
+                f"{note} · [Chart and paper journal](https://13.229.106.189/{page})")
     frame=timeframe(t)
     mid,small=('1h','15m') if frame=='1d' else ('15m','5m')
     sweep=''

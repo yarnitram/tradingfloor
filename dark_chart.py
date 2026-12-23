@@ -14,9 +14,10 @@ from lifecycle import price
 
 
 def frame_bars(data, frame, cutoff):
-    if frame == '2h':
-        one = [b for b in data.get('1h', []) if b.t + TF['1h'] <= cutoff]
-        bars = closed_higher(one, frame, TF['1h'])
+    if frame in ('2h','30m'):
+        source = '1h' if frame == '2h' else '15m'
+        one = [b for b in data.get(source, []) if b.t + TF[source] <= cutoff]
+        bars = closed_higher(one, frame, TF[source])
     else:
         bars = data.get(frame, [])
     return [b for b in bars if b.t + TF[frame] <= cutoff]
@@ -59,7 +60,8 @@ def render(event, root=Path('data/market-v2/candles')):
     draw.rounded_rectangle((38, 35, 1042, 815), 24, PANEL, STROKE, 2)
     side = 'LONG' if event['side'] == 1 else 'SHORT'
     symbol = event['symbol'].removesuffix('_USDT')
-    draw.text((65, 60), f'DARK SYSTEM  /  {frame.upper()}  /  {side}', font=font(22, True), fill=GOLD)
+    title = 'LTF DARK SYSTEM' if event.get('strategy') == 'ltf_dark_system' else 'DARK SYSTEM'
+    draw.text((65, 60), f'{title}  /  {frame.upper()}  /  {side}', font=font(22, True), fill=GOLD)
     draw.text((65, 96), '$' + symbol, font=font(46, True), fill=WHITE)
     draw.text((1014, 80), event['status'].upper(), font=font(23, True), fill=GREEN if event['status'] in ('Ready', 'TP') else RED, anchor='ra')
     stamp = datetime.fromtimestamp(event['updated'], PHT).strftime('%d %b %Y  %H:%M PHT')

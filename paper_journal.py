@@ -183,7 +183,8 @@ def digest(events, now, last, receipts=None, *, destination='TFMARKET_DISCORD_WE
     items = [dict(t) for t in list(fresh.values())[:8]]
     try:
         files = (dark_chart.attachments(items) if destination in
-                 ('TFMARKET_DARK_WEBHOOK','TFMARKET_DARK_JOURNAL_WEBHOOK')
+                 ('TFMARKET_DARK_WEBHOOK','TFMARKET_DARK_JOURNAL_WEBHOOK',
+                  'TFMARKET_LTF_DARK_WEBHOOK')
                  else market_charts.attachments(items))
         lines=[lifecycle.line(t) for t in items]
         lines.append('Trading Floor · MEXC paper trading · Not financial advice.')

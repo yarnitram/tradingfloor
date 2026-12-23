@@ -50,6 +50,25 @@ class DarkChart(unittest.TestCase):
         for detail in ('Dark System','Point A','BOS/IDM','CHoCH','Entry','SL','TP','R:R'):
             self.assertIn(detail,message)
 
+    def test_ltf_card_uses_complete_30m_pairs_and_ltf_link(self):
+        bars=[Bar(0,10,11,9,10.2),Bar(900,10.2,12,10,11),
+              Bar(1800,11,13,10,12),Bar(2700,12,14,11,13),
+              Bar(3600,13,30,1,20)]
+        self.assertEqual(dark_chart.frame_bars({'15m':bars},'30m',3600),
+                         [Bar(0,10,12,9,11),Bar(1800,11,14,10,13)])
+        event=dict(symbol='DEMO_USDT',frame='30m',side=1,status='Ready',
+                   strategy='ltf_dark_system',start=1800,ready=3600,updated=3600,
+                   levels=dict(entry=10.4,sl=9.4,tp=13.25),
+                   signal=dict(point_a=9.5,old=9.8,broken=11.0))
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            (root/'DEMO_USDT.z').write_bytes(zlib.compress(
+                json.dumps({'15m':bars}).encode()))
+            self.assertEqual(Image.open(BytesIO(dark_chart.render(event,root))).size,(1080,850))
+        message=lifecycle.line(event)
+        self.assertIn('LTF Dark System',message)
+        self.assertIn('https://13.229.106.189/ltf',message)
+
     @patch('urllib.request.build_opener')
     def test_discord_delivery_attaches_dark_card(self,opener):
         event=dict(symbol='DEMO_USDT',id='sweep-1h-0-1',frame='1h',side=1,
@@ -65,3 +84,17 @@ class DarkChart(unittest.TestCase):
         request=post.call_args.args[0]
         self.assertIn('multipart/form-data',request.headers['Content-type'])
         self.assertIn(b'dark.png',request.data)
+
+    @patch('urllib.request.build_opener')
+    def test_ltf_delivery_attaches_dark_card(self,opener):
+        event=dict(symbol='DEMO_USDT',id='ltf-5m-0-1',frame='5m',side=1,
+                   strategy='ltf_dark_system',status='Ready',start=300,ready=600,
+                   updated=600,levels=dict(entry=10.4,sl=9.4,tp=13.25),
+                   signal=dict(point_a=9.5,old=9.8,broken=11.0))
+        opener.return_value.open.return_value.__enter__.return_value.status=200
+        with patch.dict('os.environ',{'TFMARKET_LTF_DARK_WEBHOOK':'https://discord.com/api/webhooks/1/dummy'}), \
+             patch('dark_chart.attachments',return_value=[('ltf.png',b'PNG')]):
+            self.assertEqual(paper_journal.digest([event],601,'Waiting',
+                destination='TFMARKET_LTF_DARK_WEBHOOK'),'Sent')
+        request=opener.return_value.open.call_args.args[0]
+        self.assertIn(b'ltf.png',request.data)

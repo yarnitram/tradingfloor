@@ -52,6 +52,18 @@ class Routing(unittest.TestCase):
             self.assertEqual(route.scope_for(dict(event,status=status),scopes),scopes[route.DARK_JOURNAL])
         self.assertIsNone(route.scope_for(event,self.routes))
 
+    def test_ltf_dark_system_uses_its_own_channel_for_all_paper_stages(self):
+        env=dict(self.env, **{route.LTF_DARK:'https://discord.com/api/webhooks/7/dummy'})
+        with patch.dict(os.environ,env):
+            scopes=route.routes('ltf-v1')
+        event=dict(self.t,strategy='ltf_dark_system',frame='5m')
+        for status in ('Ready','Open','TP','SL','Expired','Ambiguous','Gap'):
+            item=dict(event,status=status)
+            self.assertEqual(route.target(item),route.LTF_DARK)
+            self.assertEqual(route.scope_for(item,scopes),scopes[route.LTF_DARK])
+            self.assertIsNone(route.scope_for(item,self.routes))
+        self.assertIsNone(route.target(dict(event,status='Confirmed')))
+
     def test_legacy_sub_one_entry_is_suppressed_but_result_is_kept(self):
         low=dict(self.t,atr=.1618)
         for status in ('Ready','Open'):

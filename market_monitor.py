@@ -223,7 +223,8 @@ class View(BaseHTTPRequestHandler):
                           frames=HEALTH.get('ltf_frames',[]),
                           completed=HEALTH.get('completed'),failures=HEALTH.get('failures'),
                           scanned=HEALTH.get('done'),scan_pairs=HEALTH.get('ltf_scanned'),
-                          matches=HEALTH.get('ltf_matches',{}),discord=False)
+                          matches=HEALTH.get('ltf_matches',{}),
+                          discord=HEALTH.get('ltf_discord',False))
             body=json.dumps(page,allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
         elif self.path.split('?')[0] in ('/sweep/trades.json','/ltf/trades.json'):
@@ -376,10 +377,13 @@ def serve():
     routes=routing.routes(cohort[0])
     dark_routes={key:value for key,value in routing.routes(sweep_cohort[0]).items()
                  if key in (routing.DARK,routing.DARK_JOURNAL)}
-    routes={key:value for key,value in routes.items() if key not in (routing.DARK,routing.DARK_JOURNAL)}
+    ltf_routes={key:value for key,value in routing.routes(ltf_cohort[0]).items()
+                if key==routing.LTF_DARK}
+    routes={key:value for key,value in routes.items()
+            if key not in (routing.DARK,routing.DARK_JOURNAL,routing.LTF_DARK)}
     delivery='Waiting' if routes else 'Off'
     scope=routes.get(routing.DEFAULT,cohort[0]+'/disabled')
-    for bucket in set(routes.values())|set(dark_routes.values())|{scope}:
+    for bucket in set(routes.values())|set(dark_routes.values())|set(ltf_routes.values())|{scope}:
         init_delivery(db,bucket)
     with LOCK:
         HEALTH.update(since=since,daily_since=daily_since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
@@ -387,7 +391,8 @@ def serve():
                       sweep_journal=journal.report(db,sweep_cohort,int(time.time())),
                       sweep_frames=sweep_frame_report(db,sweep_cohort[0]),
                       ltf_journal=journal.report(db,ltf_cohort,int(time.time())),
-                      ltf_frames=sweep_frame_report(db,ltf_cohort[0],ltf_dark.FRAMES),discord=delivery)
+                      ltf_frames=sweep_frame_report(db,ltf_cohort[0],ltf_dark.FRAMES),
+                      ltf_discord=bool(ltf_routes),discord=delivery)
         BOOK.update((s,body_atr.restore(body)) for s,body in db.execute('SELECT * FROM latest'))
     alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope,routes=routes) if delivery!='Off' else None
     if alerts:
@@ -395,6 +400,9 @@ def serve():
     dark_alerts=Alerts(delivery_status,path=STATE/'signals.db',routes=dark_routes) if dark_routes else None
     if dark_alerts:
         threading.Thread(target=dark_alerts.run,daemon=True).start()
+    ltf_alerts=Alerts(delivery_status,path=STATE/'signals.db',routes=ltf_routes) if ltf_routes else None
+    if ltf_alerts:
+        threading.Thread(target=ltf_alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
     server.cohort,server.scope,server.sweep_cohort,server.daily_cohort,server.ltf_cohort=(
         cohort[0],routes or scope,sweep_cohort[0],daily_cohort[0],ltf_cohort[0])
@@ -453,10 +461,13 @@ def serve():
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
                     daily_changes=journal.record(db,daily_cohort,sym,daily_candidates,bars,row['asof'])
                     dark_changes=journal.record(db,sweep_cohort,sym,sweep_candidates,sweep_bars,row['asof'])
-                    journal.record(db,ltf_cohort,sym,ltf_candidates,ltf_bars,row['asof'])
+                    ltf_changes=journal.record(db,ltf_cohort,sym,ltf_candidates,ltf_bars,row['asof'])
                     if dark_alerts and dark_changes:
                         dark_alerts.dropped+=dark_alerts.enqueue(
                             db,(dict(t,strategy='dark_system') for t in dark_changes))
+                    if ltf_alerts and ltf_changes:
+                        ltf_alerts.dropped+=ltf_alerts.enqueue(
+                            db,(dict(t,strategy='ltf_dark_system') for t in ltf_changes))
                     pending=[t for t in pending if (t['status'] if t['status'] in
                              ('Confirmed',*routing.WATCH_STAGES) else routing.RESULTS) in routes]
                     events.extend(routing.events(db,cohort[0],sym,pending,changes))
@@ -472,7 +483,8 @@ def serve():
                 for sig in row.get('active',[]):
                     db.execute('INSERT OR IGNORE INTO transitions VALUES (?,?,?,?,?)',
                                (sym,sig['id'],sig['status'],row['asof'],json.dumps(sig)))
-                if events or (dark_alerts and bars and dark_changes) or i%5==0:
+                if (events or (dark_alerts and bars and dark_changes) or
+                        (ltf_alerts and bars and ltf_changes) or i%5==0):
                     if alerts and events:
                         alerts.dropped+=alerts.enqueue(db,events)
                     db.commit()
@@ -483,6 +495,8 @@ def serve():
                         alerts.wake.set()
                     if dark_alerts and bars and dark_changes:
                         dark_alerts.wake.set()
+                    if ltf_alerts and bars and ltf_changes:
+                        ltf_alerts.wake.set()
                     events.clear()
         db.commit()
         stats=journal.report(db,cohort,int(time.time()))
