@@ -5,6 +5,21 @@ const cell=(row,value,cls)=>{const td=document.createElement('td');td.textConten
 let latest=null
 let selected=null
 const chartCache=new Map()
+const frameSeconds={'1h':3600,'2h':7200,'4h':14400}
+function chartBars(source,frame){
+ const step=frameSeconds[frame],now=Date.now()/1000
+ const closed=source.filter(b=>b[0]+(frame==='2h'?3600:step)<=now)
+ if(frame!=='2h')return closed
+ const pairs=[]
+ for(let i=0;i<closed.length-1;i++){
+  const first=closed[i],second=closed[i+1]
+  if(first[0]%step===0&&second[0]===first[0]+3600){
+   pairs.push([first[0],first[1],Math.max(first[2],second[2]),Math.min(first[3],second[3]),second[4]])
+   i++
+  }
+ }
+ return pairs.filter(b=>b[0]+step<=now)
+}
 let listed=[]
 let listedCount=0
 let searchSequence=0
@@ -77,33 +92,38 @@ async function selectSetup(trade){
  $('setupMeta').textContent='Point A '+number(trade.signal?.point_a)+' · Old swing '+number(trade.signal?.old)+' · CHoCH '+number(trade.signal?.broken)+' · Entry '+number(trade.levels.entry)+' · SL '+number(trade.levels.sl)+' · TP '+number(trade.levels.tp)
  drawTrades(listed,listedCount)
  try{
-  if(!chartCache.has(trade.symbol)||Date.now()-chartCache.get(trade.symbol).fetched>60000){
-   const response=await fetch('/bars/'+encodeURIComponent(trade.symbol)+'/5m',{cache:'no-store'})
+  const key=trade.symbol+':'+trade.frame,sourceFrame=trade.frame==='2h'?'1h':trade.frame
+  if(!chartCache.has(key)||Date.now()-chartCache.get(key).fetched>60000){
+   const response=await fetch('/bars/'+encodeURIComponent(trade.symbol)+'/'+sourceFrame,{cache:'no-store'})
    if(!response.ok)throw Error('Candles unavailable')
-   chartCache.set(trade.symbol,{bars:(await response.json()).bars,fetched:Date.now()})
+   chartCache.set(key,{bars:chartBars((await response.json()).bars,trade.frame),fetched:Date.now()})
   }
-  if(selected===trade)drawChart(trade,chartCache.get(trade.symbol).bars)
+  if(selected===trade)drawChart(trade,chartCache.get(key).bars)
  }catch(error){$('setupMeta').textContent+=' · Cached candles unavailable';$('setupChart').getContext('2d').clearRect(0,0,$('setupChart').width,$('setupChart').height)}
 }
 
 function drawChart(trade,all){
- all=all.filter(b=>b[0]+300<=Date.now()/1000)
+ const step=frameSeconds[trade.frame]
+ all=all.filter(b=>b[0]+step<=Date.now()/1000)
  const canvas=$('setupChart'),width=Math.max(300,canvas.clientWidth),height=560,dpr=window.devicePixelRatio||1
  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr)
  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr)
  const note=$('chartNote')
- const ready=all.findIndex(b=>b[0]>=trade.ready-300)
- if(ready<0||all[0]?.[0]>trade.ready-300){
-  note.textContent='Setup candles have rolled out of the 5m cache.'
+ const readyTime=Math.floor(trade.ready/step)*step
+ const readyMatch=all.findIndex(b=>b[0]>=readyTime)
+ const ready=readyMatch<0?all.length-1:readyMatch
+ if(ready<0||all[0]?.[0]>readyTime){
+  note.textContent='Setup candles have rolled out of the '+trade.frame.toUpperCase()+' cache.'
   ctx.fillStyle='#a9bfd5';ctx.font='14px system-ui';ctx.fillText(note.textContent,20,42)
   return
  }
  const full=$('chartView').value==='full'
  const first=all.findIndex(b=>b[0]>=trade.start)
- const from=full?Math.max(0,first-12):Math.max(0,ready-68)
- const bars=all.slice(from,Math.min(all.length,ready+33))
+ const from=full?Math.max(0,(first<0?0:first)-8):Math.max(0,ready-34)
+ const bars=all.slice(from,Math.min(all.length,ready+17))
  if(!bars.length)return
- note.textContent=(full?'Full setup':'CHoCH zoom')+' · '+bars.length+' closed 5m candles'+
+ note.textContent=(full?'Full setup':'CHoCH zoom')+' · '+bars.length+' closed '+trade.frame.toUpperCase()+' candles'+
+  (readyMatch<0?' · current timeframe candle still open':'')+
   (bars[0][0]>trade.start?' · Point A candle is earlier than this view':'')
  const compact=width<650,left=compact?30:46,right=width-(compact?116:174),top=36,bottom=height-46
  const candleRight=left+(right-left)*.78
@@ -116,7 +136,7 @@ function drawChart(trade,all){
  const y=p=>bottom-(p-(lo-padding))/(hi-lo+2*padding)*(bottom-top)
  const x=i=>left+(i+.5)*(candleRight-left)/bars.length
  const indexAt=t=>Math.max(0,Math.min(bars.length-1,bars.findIndex(b=>b[0]>=t)))
- const readyIndex=indexAt(trade.ready-300)
+ const readyIndex=indexAt(readyTime)
  const boxLeft=Math.min(right-18,Math.max(left+18,x(readyIndex)+4))
  ctx.strokeStyle='#24384b';ctx.lineWidth=1
  for(let i=0;i<6;i++){
@@ -143,14 +163,6 @@ function drawChart(trade,all){
   ctx.beginPath();ctx.moveTo(lineStart[name]==null?boxLeft:x(indexAt(lineStart[name])),yy);ctx.lineTo(right,yy);ctx.stroke()
  }
  ctx.setLineDash([])
- for(const [name,time,color] of [['A',signal.point_a_time??trade.start,'#f9c45e'],
-                                   ['CHoCH',signal.choch_time??trade.ready-300,'#8db6ff']]){
-  if(time<bars[0][0]||time>bars.at(-1)[0])continue
-  const xx=x(indexAt(time))
-  ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.setLineDash([3,4])
-  ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,bottom);ctx.stroke();ctx.setLineDash([])
-  ctx.fillStyle=color;ctx.font='bold 11px system-ui';ctx.fillText(name,Math.min(xx+4,right-45),top+14)
- }
  const candleWidth=Math.max(2,Math.min(11,(candleRight-left)/bars.length*.67))
  for(let i=0;i<bars.length;i++){
   const b=bars[i],shade=b[4]>=b[1]?'#36c9ae':'#f06568',xx=x(i)
@@ -176,8 +188,8 @@ function drawChart(trade,all){
  ctx.fillText(date(bars[0][0]),left,height-12)
  ctx.fillText(date(bars.at(-1)[0]),Math.max(left,candleRight-125),height-12)
 }
- $('chartView').addEventListener('change',()=>{if(selected&&chartCache.has(selected.symbol))drawChart(selected,chartCache.get(selected.symbol).bars)})
-window.addEventListener('resize',()=>{if(selected&&chartCache.has(selected.symbol))drawChart(selected,chartCache.get(selected.symbol).bars)})
+ $('chartView').addEventListener('change',()=>{const key=selected?.symbol+':'+selected?.frame;if(selected&&chartCache.has(key))drawChart(selected,chartCache.get(key).bars)})
+window.addEventListener('resize',()=>{const key=selected?.symbol+':'+selected?.frame;if(selected&&chartCache.has(key))drawChart(selected,chartCache.get(key).bars)})
 
 async function refresh(){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000)
