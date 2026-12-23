@@ -36,7 +36,15 @@ class DarkChart(unittest.TestCase):
                 json.dumps({'1h':bars}).encode()))
             self.assertEqual([b.t for b in dark_chart.frame_bars({'1h':bars},'1h',7200)],[0,3600])
             png=dark_chart.render(event,root)
-            self.assertEqual(Image.open(BytesIO(png)).size,(1080,850))
+            image=Image.open(BytesIO(png))
+            self.assertEqual(image.size,(1080,850))
+            low,high=9,13.25
+            pad=(high-low)*.08
+            def y(value):
+                return round(566-(value-low+pad)/(high-low+2*pad)*(566-203))
+            self.assertEqual(image.getpixel((650,y(11.825))),(18,59,59))
+            self.assertEqual(image.getpixel((650,y(9.9))),(72,38,48))
+            self.assertNotEqual(image.getpixel((580,y(11.825))),(18,59,59))
         event.update(strategy='dark_system')
         message=lifecycle.line(event)
         for detail in ('Dark System','Point A','BOS/IDM','CHoCH','Entry','SL','TP','R:R'):

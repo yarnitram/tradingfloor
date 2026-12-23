@@ -68,6 +68,7 @@ def render(event, root=Path('data/market-v2/candles')):
               font=font(14, True), fill=GOLD, anchor='ra')
     draw.rounded_rectangle((58, 164, 1022, 606), 14, '#0b1724', STROKE, 2)
     left, right, top, bottom = 83, 760, 203, 566
+    candle_right=left+(right-left)*.78
     points = [value for _, value, _ in levels]
     points.extend(p for b in selected for p in (b.h, b.l))
     low, high = min(points), max(points)
@@ -75,10 +76,19 @@ def render(event, root=Path('data/market-v2/candles')):
     def y(value):
         return bottom - (value - low + pad) / (high - low + 2 * pad) * (bottom - top)
     def x(index):
-        return left + (index + .5) * (right - left) / len(selected)
+        return left + (index + .5) * (candle_right - left) / len(selected)
+    visible={bar.t:i for i,bar in enumerate(selected)}
+    c_index=visible.get(signal.get('choch_time',event['ready']-step)//step*step)
+    box_left=(min(right-12,x(c_index)+(candle_right-left)/len(selected)/2)
+              if c_index is not None else None)
     for n in range(5):
         yy = top + n * (bottom - top) / 4
         draw.line((left, yy, right, yy), fill=STROKE, width=2)
+    if box_left is not None:
+        for end,fill,outline in ((lv['sl'],'#482630',RED),
+                                 (lv['tp'],'#123b3b',GREEN)):
+            upper,lower=sorted((y(lv['entry']),y(end)))
+            draw.rectangle((box_left,upper,right,lower),fill=fill,outline=outline,width=2)
     candle_width = max(3, min(14, (right - left) / len(selected) * .58))
     for index, bar in enumerate(selected):
         xx = x(index)
@@ -86,7 +96,6 @@ def render(event, root=Path('data/market-v2/candles')):
         draw.line((xx, y(bar.h), xx, y(bar.l)), fill=color, width=2)
         draw.rectangle((xx - candle_width / 2, y(max(bar.o, bar.c)),
                         xx + candle_width / 2, max(y(min(bar.o, bar.c)), y(max(bar.o, bar.c)) + 2)), fill=color)
-    visible={bar.t:i for i,bar in enumerate(selected)}
     path=[]
     for reveal,side,stamp,value in swings(bars,step):
         if reveal>event['updated'] or stamp not in visible:
@@ -101,7 +110,6 @@ def render(event, root=Path('data/market-v2/candles')):
     for i,side,value in path:
         draw.ellipse((x(i)-4,y(value)-4,x(i)+4,y(value)+4),fill=BLUE)
     a_index=visible.get(signal.get('point_a_time',start)//step*step)
-    c_index=visible.get(signal.get('choch_time',event['ready']-step)//step*step)
     if a_index is not None and c_index is not None:
         anchor=next(((i,value) for i,_,value in reversed(path) if i<a_index),None)
         points=([(x(anchor[0]),y(anchor[1]))] if anchor else [])+[
@@ -112,7 +120,8 @@ def render(event, root=Path('data/market-v2/candles')):
     for index, (actual, name, value, color) in enumerate(labels):
         position = min(bottom - (len(labels) - index - 1) * 44, max(actual, previous + 44))
         previous = position
-        draw.line((left, actual, right, actual), fill=color, width=2)
+        line_left=box_left if box_left is not None and name in ('0.618','ENTRY 0.382','STOP','TARGET') else left
+        draw.line((line_left, actual, right, actual), fill=color, width=2)
         draw.line((right, actual, right + 12, position), fill=color, width=2)
         draw.text((right + 19, position - 11), name, font=font(14, True), fill=color)
         draw.text((right + 19, position + 7), price(value), font=font(16, True), fill=WHITE)
