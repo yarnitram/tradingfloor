@@ -20,6 +20,32 @@ function chartBars(source,frame){
  }
  return pairs.filter(b=>b[0]+step<=now)
 }
+function structureSwings(bars){
+ const width=5,pivots=[]
+ for(let i=width;i<bars.length-width;i++){
+  const window=bars.slice(i-width,i+width+1),bar=bars[i]
+  const high=window.every((b,j)=>j===width||bar[2]>b[2])
+  const low=window.every((b,j)=>j===width||bar[3]<b[3])
+  if(high&&low)continue // Intracandle order is unknown; avoid a vertical path segment.
+  if(high)pivots.push({index:i,side:'high',price:bar[2]})
+  if(low)pivots.push({index:i,side:'low',price:bar[3]})
+ }
+ const path=[]
+ for(const pivot of pivots){
+  const last=path.at(-1)
+  if(last?.side===pivot.side){
+   if((pivot.side==='high'&&pivot.price>last.price)||(pivot.side==='low'&&pivot.price<last.price))path[path.length-1]=pivot
+  }else path.push(pivot)
+ }
+ let high=null,low=null
+ return path.map(pivot=>{
+  const previous=pivot.side==='high'?high:low
+  pivot.label=previous==null||pivot.price===previous?(pivot.side==='high'?'H':'L'):
+   pivot.side==='high'?(pivot.price>previous?'HH':'LH'):(pivot.price>previous?'HL':'LL')
+  if(pivot.side==='high')high=pivot.price;else low=pivot.price
+  return pivot
+ })
+}
 let listed=[]
 let listedCount=0
 let searchSequence=0
@@ -150,6 +176,21 @@ function drawChart(trade,all){
    ctx.fillStyle=color;ctx.fillRect(boxLeft,yy,right-boxLeft,hh)
    ctx.strokeStyle=outline;ctx.strokeRect(boxLeft,yy,right-boxLeft,hh)
   }
+ }
+ const visibleSwings=structureSwings(all).filter(p=>p.index>=from&&p.index<from+bars.length)
+ if(visibleSwings.length){
+  ctx.strokeStyle='#d2ab66';ctx.lineWidth=1.7;ctx.setLineDash([])
+  ctx.beginPath()
+  visibleSwings.forEach((p,i)=>{const xx=x(p.index-from),yy=y(p.price);if(i)ctx.lineTo(xx,yy);else ctx.moveTo(xx,yy)})
+  ctx.stroke()
+  for(const p of visibleSwings){
+   const xx=x(p.index-from),yy=y(p.price),high=p.side==='high'
+   ctx.fillStyle=high?'#f9c45e':'#67ddc4'
+   ctx.beginPath();ctx.arc(xx,yy,3.5,0,Math.PI*2);ctx.fill()
+   ctx.font='bold 11px system-ui';ctx.textAlign='center'
+   ctx.fillText(p.label,xx,Math.max(top+12,Math.min(bottom-7,yy+(high?-9:16))))
+  }
+  ctx.textAlign='start'
  }
  const lineStart={
   'POINT A':signal.point_a_time??trade.start,
