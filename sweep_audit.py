@@ -52,7 +52,7 @@ def audit(root, symbols):
                 counts=dict(sorted(counts.items())),
                 frames={k:dict(sorted(v.items())) for k,v in sorted(frames.items())},
                 gross_R=round(gross,3),estimated_net_R=round(net,3),samples=samples,
-                note='Cached 5m window only; this is a short retrospective sample, not the forward journal.')
+                note='Cached timeframe window only; this is a short retrospective sample, not the forward journal.')
 
 
 def main():

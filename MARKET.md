@@ -17,7 +17,7 @@ The strategy has its own dashboard at `/sweep`, linked from Market Watch. The pa
 
 The live scanner searches 1H, 2H and 4H on every successful futures-pair cycle. It uses cached native 1H and 4H history for confirmed five-candle swings, and builds 2H from complete 1H candles. If optional 1H history is unavailable, 1H and 2H fall back to complete candles aggregated from the shorter 5m context. The shorter bars only construct closed timeframe candles; they do not trigger Dark System setups or outcomes. A zero last-scan match means the rules found no setup in the available window, while the separate forward totals count only setups recorded since activation.
 
-Run `python sweep_audit.py --root data/market-v2` for a read-only replay of the cached 5m window across the discovered futures markets. The audit reports separate setup counts and realized gross and estimated net R. It does not write to either paper journal or send alerts. Its short cached window is not a performance estimate for future trades.
+Run `python sweep_audit.py --root data/market-v2` for a read-only replay of the cached timeframe candles across the discovered futures markets. The audit reports separate setup counts and realized gross and estimated net R. It does not write to either paper journal or send alerts. Its cached window is not a performance estimate for future trades.
 
 ## Optional public IP dashboard access
 
