@@ -135,21 +135,21 @@ function drawChart(trade,all){
  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr)
  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr)
  const note=$('chartNote')
- const readyTime=Math.floor(trade.ready/step)*step
- const readyMatch=all.findIndex(b=>b[0]>=readyTime)
- const ready=readyMatch<0?all.length-1:readyMatch
- if(ready<0||all[0]?.[0]>readyTime){
+ const chochTime=Math.floor((trade.signal?.choch_time??trade.ready-step)/step)*step
+ const chochMatch=all.findIndex(b=>b[0]>=chochTime)
+ const choch=chochMatch<0?all.length-1:chochMatch
+ if(choch<0||all[0]?.[0]>chochTime){
   note.textContent='Setup candles have rolled out of the '+trade.frame.toUpperCase()+' cache.'
   ctx.fillStyle='#a9bfd5';ctx.font='14px system-ui';ctx.fillText(note.textContent,20,42)
   return
  }
  const full=$('chartView').value==='full'
  const first=all.findIndex(b=>b[0]>=trade.start)
- const from=full?Math.max(0,(first<0?0:first)-8):Math.max(0,ready-34)
- const bars=all.slice(from,Math.min(all.length,ready+17))
+ const from=full?Math.max(0,(first<0?0:first)-8):Math.max(0,choch-34)
+ const bars=all.slice(from,Math.min(all.length,choch+17))
  if(!bars.length)return
  note.textContent=(full?'Full setup':'CHoCH zoom')+' · '+bars.length+' closed '+trade.frame.toUpperCase()+' candles'+
-  (readyMatch<0?' · current timeframe candle still open':'')+
+  (chochMatch<0?' · CHoCH candle not yet in the closed cache':'')+
   (bars[0][0]>trade.start?' · Point A candle is earlier than this view':'')
  const compact=width<650,left=compact?30:46,right=width-(compact?116:174),top=36,bottom=height-46
  const candleRight=left+(right-left)*.78
@@ -165,8 +165,8 @@ function drawChart(trade,all){
  const y=p=>bottom-(p-(lo-padding))/(hi-lo+2*padding)*(bottom-top)
  const x=i=>left+(i+.5)*(candleRight-left)/bars.length
  const indexAt=t=>Math.max(0,Math.min(bars.length-1,bars.findIndex(b=>b[0]>=t)))
- const readyIndex=indexAt(readyTime)
- const boxLeft=Math.min(right-18,Math.max(left+18,x(readyIndex)+4))
+ const chochIndex=indexAt(chochTime)
+ const boxLeft=Math.min(right-18,Math.max(left+18,x(chochIndex)+(candleRight-left)/bars.length/2))
  ctx.strokeStyle='#24384b';ctx.lineWidth=1
  for(let i=0;i<6;i++){
   const yy=top+i*(bottom-top)/5
