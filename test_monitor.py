@@ -97,7 +97,9 @@ class Monitor(unittest.TestCase):
             with urllib.request.urlopen(base+'/sweep') as response:
                 self.assertIn(b'Dark System',response.read())
             with urllib.request.urlopen(base+'/sweep.js') as response:
-                self.assertIn(b'/sweep.json',response.read())
+                script=response.read()
+                self.assertIn(b"darkPage=window.DARK_LTF?'ltf':'sweep'",script)
+                self.assertIn(b"fetch('/'+darkPage+'.json'",script)
             with urllib.request.urlopen(base+'/sweep.json') as response:
                 page=json.load(response)
             self.assertEqual(page['journal']['counts'],{'Ready':2})

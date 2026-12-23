@@ -19,6 +19,7 @@ import discord_routes as routing
 import body_atr
 import daily_crt
 import sweep_choch
+import ltf_dark
 import profitability
 import fresh_start
 import urllib.parse
@@ -41,9 +42,9 @@ HEALTH = {}
 READY = ('Ready','Open','Confirmed')
 
 
-def sweep_frame_report(db,key):
+def sweep_frame_report(db,key,frame_names=sweep_choch.FRAMES):
     frames={name:dict(frame=name,Ready=0,Open=0,TP=0,SL=0,Expired=0,
-                      Ambiguous=0,Gap=0,gross=0.0,net=0.0) for name in sweep_choch.FRAMES}
+                      Ambiguous=0,Gap=0,gross=0.0,net=0.0) for name in frame_names}
     for body, in db.execute('SELECT body FROM paper WHERE k=?',(key,)):
         trade=json.loads(body)
         row=frames.get(trade.get('frame'))
@@ -111,6 +112,8 @@ def analyze(data, now, collect=False, since=0):
         result['_sweep_bars']=sweep_choch.sources(five,now,data)
         result['_sweep_candidates']=[candidate for frame in sweep_choch.FRAMES
             for candidate in sweep_choch.scan_frame(five,frame,now,result['_sweep_bars'][frame])]
+        result['_ltf_bars']=ltf_dark.sources(data,now)
+        result['_ltf_candidates']=ltf_dark.scan(data,now,result['_ltf_bars'])
         return result,candidates,five
     return result
 
@@ -150,14 +153,16 @@ def snapshot(now):
 
 
 def chart_data(path):
-    match = re.fullmatch(r'/bars/([A-Za-z0-9]{1,48}_USDT)/(1d|4h|1h|15m|5m)', path)
+    match = re.fullmatch(r'/bars/([A-Za-z0-9]{1,48}_USDT)/(1d|4h|1h|30m|15m|5m)', path)
     if not match:
         return None
     symbol, frame = match.groups()
     with LOCK:
         if symbol not in BOOK:
             return None
-    candles = load(CACHE / (symbol + '.z')).get(frame)
+    data=load(CACHE / (symbol + '.z'))
+    candles=(ltf_dark.sources(data,int(time.time()))['30m'] if frame=='30m'
+             else data.get(frame))
     if not candles:
         return None
     return dict(symbol=symbol,frame=frame,seconds=TF[frame],bars=candles[-900:])
@@ -197,6 +202,9 @@ class View(BaseHTTPRequestHandler):
         elif self.path=='/sweep':
             body=(ROOT/'sweep.html').read_bytes()
             mime='text/html'
+        elif self.path=='/ltf':
+            body=(ROOT/'ltf.html').read_bytes()
+            mime='text/html'
         elif self.path=='/sweep.js':
             body=(ROOT/'sweep.js').read_bytes()
             mime='text/javascript'
@@ -209,19 +217,30 @@ class View(BaseHTTPRequestHandler):
                           matches=HEALTH.get('sweep_matches',{}),discord=bool(os.getenv(routing.DARK)))
             body=json.dumps(page,allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
-        elif self.path.split('?')[0]=='/sweep/trades.json':
+        elif self.path=='/ltf.json':
+            with LOCK:
+                page=dict(now=int(time.time()),journal=HEALTH.get('ltf_journal'),
+                          frames=HEALTH.get('ltf_frames',[]),
+                          completed=HEALTH.get('completed'),failures=HEALTH.get('failures'),
+                          scanned=HEALTH.get('done'),scan_pairs=HEALTH.get('ltf_scanned'),
+                          matches=HEALTH.get('ltf_matches',{}),discord=False)
+            body=json.dumps(page,allow_nan=False,separators=(',',':')).encode()
+            mime='application/json'
+        elif self.path.split('?')[0] in ('/sweep/trades.json','/ltf/trades.json'):
             try:
+                is_ltf=self.path.startswith('/ltf/')
                 query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,
                                             max_num_fields=3)
                 frame=query.get('frame',[''])[0]
                 status=query.get('status',[''])[0]
                 search=query.get('q',[''])[0].strip().upper()[:48]
-                if frame not in ('','1h','2h','4h') or status not in (
+                if frame not in (('',)+ltf_dark.FRAMES if is_ltf else ('',)+sweep_choch.FRAMES) or status not in (
                     '','Ready','Open','TP','SL','Expired','Ambiguous','Gap'):
                     raise ValueError('Invalid filter')
                 with closing(sqlite3.connect((STATE/'signals.db').resolve().as_uri()+'?mode=ro',uri=True)) as reader:
                     where="k=? AND (?='' OR json_extract(body,'$.frame')=?) AND (?='' OR status=?) AND instr(symbol,?)>0"
-                    params=(self.server.sweep_cohort,frame,frame,status,status,search)
+                    params=(self.server.ltf_cohort if is_ltf else self.server.sweep_cohort,
+                            frame,frame,status,status,search)
                     count=reader.execute('SELECT count(*) FROM paper WHERE '+where,params).fetchone()[0]
                     rows=[json.loads(row[0]) for row in reader.execute(
                         'SELECT body FROM paper WHERE '+where+
@@ -350,6 +369,9 @@ def serve():
     daily_cohort=journal.initialize(db,daily_crt.CONFIG,int(time.time()),frame='1d')
     sweep_cohort=journal.initialize(db,{'engine':'bos_choch','version':2,
                                          'frames':sweep_choch.FRAMES,'reward':2.85},int(time.time()))
+    ltf_cohort=journal.initialize(db,{'engine':'ltf_bos_choch','version':1,
+                                       'frames':ltf_dark.FRAMES,'break':'body-close',
+                                       'reward':2.85},int(time.time()))
     body_atr.rescore(db,cohort[0],CACHE)
     routes=routing.routes(cohort[0])
     dark_routes={key:value for key,value in routing.routes(sweep_cohort[0]).items()
@@ -363,7 +385,9 @@ def serve():
         HEALTH.update(since=since,daily_since=daily_since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
                       daily_journal=journal.report(db,daily_cohort,int(time.time())),
                       sweep_journal=journal.report(db,sweep_cohort,int(time.time())),
-                      sweep_frames=sweep_frame_report(db,sweep_cohort[0]),discord=delivery)
+                      sweep_frames=sweep_frame_report(db,sweep_cohort[0]),
+                      ltf_journal=journal.report(db,ltf_cohort,int(time.time())),
+                      ltf_frames=sweep_frame_report(db,ltf_cohort[0],ltf_dark.FRAMES),discord=delivery)
         BOOK.update((s,body_atr.restore(body)) for s,body in db.execute('SELECT * FROM latest'))
     alerts=Alerts(delivery_status,path=STATE/'signals.db',scope=scope,routes=routes) if delivery!='Off' else None
     if alerts:
@@ -372,8 +396,8 @@ def serve():
     if dark_alerts:
         threading.Thread(target=dark_alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
-    server.cohort,server.scope,server.sweep_cohort,server.daily_cohort=(
-        cohort[0],routes or scope,sweep_cohort[0],daily_cohort[0])
+    server.cohort,server.scope,server.sweep_cohort,server.daily_cohort,server.ltf_cohort=(
+        cohort[0],routes or scope,sweep_cohort[0],daily_cohort[0],ltf_cohort[0])
     threading.Thread(target=server.serve_forever,daemon=True).start()
     threading.Thread(target=TICKERS.run,daemon=True).start()
     inventory=json.loads(listing.read_text()) if listing.exists() else {}
@@ -408,6 +432,7 @@ def serve():
         daily_unavailable=0
         events=[]
         sweep_matches={frame:0 for frame in sweep_choch.FRAMES}
+        ltf_matches={frame:0 for frame in ltf_dark.FRAMES}
         with ThreadPoolExecutor(max_workers=6) as pool:
             futures={pool.submit(examine,s,since,daily_since):s for s in order}
             for i,f in enumerate(as_completed(futures),1):
@@ -418,12 +443,17 @@ def serve():
                 daily_pending=row.pop('_daily_milestones',[])
                 sweep_candidates=row.pop('_sweep_candidates',[])
                 sweep_bars=row.pop('_sweep_bars',{})
+                ltf_candidates=row.pop('_ltf_candidates',[])
+                ltf_bars=row.pop('_ltf_bars',{})
                 for candidate in sweep_candidates:
                     sweep_matches[candidate['frame']]+=1
+                for candidate in ltf_candidates:
+                    ltf_matches[candidate['frame']]+=1
                 if bars:
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
                     daily_changes=journal.record(db,daily_cohort,sym,daily_candidates,bars,row['asof'])
                     dark_changes=journal.record(db,sweep_cohort,sym,sweep_candidates,sweep_bars,row['asof'])
+                    journal.record(db,ltf_cohort,sym,ltf_candidates,ltf_bars,row['asof'])
                     if dark_alerts and dark_changes:
                         dark_alerts.dropped+=dark_alerts.enqueue(
                             db,(dict(t,strategy='dark_system') for t in dark_changes))
@@ -459,6 +489,8 @@ def serve():
         daily_stats=journal.report(db,daily_cohort,int(time.time()))
         sweep_stats=journal.report(db,sweep_cohort,int(time.time()))
         sweep_frames=sweep_frame_report(db,sweep_cohort[0])
+        ltf_stats=journal.report(db,ltf_cohort,int(time.time()))
+        ltf_frames=sweep_frame_report(db,ltf_cohort[0],ltf_dark.FRAMES)
         finished=int(time.time())
         cpu=round(time.process_time()-cpu_start,2)
         timing=history(db,(finished,finished-started,cpu,len(pairs),failures))
@@ -466,6 +498,8 @@ def serve():
             HEALTH.update(journal=stats,daily_journal=daily_stats,
                           sweep_journal=sweep_stats,sweep_frames=sweep_frames,
                           sweep_matches=sweep_matches,sweep_scanned=len(pairs)-failures,
+                          ltf_journal=ltf_stats,ltf_frames=ltf_frames,
+                          ltf_matches=ltf_matches,ltf_scanned=len(pairs)-failures,
                           timing=timing,cpu_seconds=cpu,
                           completed=finished,seconds=finished-started,failures=failures,
                           daily_unavailable=daily_unavailable)

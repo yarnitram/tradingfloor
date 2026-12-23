@@ -62,6 +62,16 @@ class SweepChoch(unittest.TestCase):
         bars=self.fixture(same_candle=True)
         self.assertEqual(sweep.scan_frame([], '1h',28*3600,bars),[])
 
+    def test_body_close_mode_rejects_wicks_at_bos_and_choch(self):
+        bars=self.fixture()
+        self.assertEqual(sweep.scan_frame([], '1h',28*3600,bars,break_mode='body-close'),[])
+        bars[26]=Bar(26*3600,100,121,95,121)
+        self.assertEqual(sweep.scan_frame([], '1h',28*3600,bars,break_mode='body-close'),[])
+        bars[27]=Bar(27*3600,100,105,89,89)
+        rows=sweep.scan_frame([], '1h',28*3600,bars,break_mode='body-close')
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['signal']['break_type'],'body-close')
+
     def test_flat_structure_is_not_called_an_uptrend_reversal(self):
         bars=self.fixture()
         bars[9]=Bar(9*3600,100,105,92,100)  # Latest low 90 is lower, not HL.

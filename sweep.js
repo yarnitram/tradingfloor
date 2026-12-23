@@ -1,11 +1,12 @@
 const $=id=>document.getElementById(id)
+const darkPage=window.DARK_LTF?'ltf':'sweep'
 const number=value=>value==null?'—':Number(value).toLocaleString('en-US',{maximumSignificantDigits:8})
 const date=value=>value?new Date(value*1000).toISOString().slice(5,16).replace('T',' ')+' UTC':'—'
 const cell=(row,value,cls)=>{const td=document.createElement('td');td.textContent=value; if(cls)td.className=cls;row.append(td)}
 let latest=null
 let selected=null
 const chartCache=new Map()
-const frameSeconds={'1h':3600,'2h':7200,'4h':14400}
+const frameSeconds={'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400}
 function chartBars(source,frame){
  const step=frameSeconds[frame],now=Date.now()/1000
  const closed=source.filter(b=>b[0]+(frame==='2h'?3600:step)<=now)
@@ -64,7 +65,8 @@ function render(page){
  status.textContent=page.completed?('Last full scan '+date(page.completed)+' · '+page.scanned+' pairs · '+page.failures+' unavailable'):'First scan in progress · '+(page.scanned||0)+' pairs checked'
  status.className='status '+(age!=null&&age<600?'good':age!=null&&age>=600?'bad':'')
  const frames=$('frames');frames.replaceChildren()
- $('scanCoverage').textContent=page.scan_pairs==null?'Scanning all discovered futures across 1H, 2H and 4H.':
+ $('scanCoverage').textContent=page.scan_pairs==null?('Scanning all discovered futures across '+
+   (window.DARK_LTF?'5M, 15M and 30M.':'1H, 2H and 4H.')):
    'Last full search: '+number(page.scan_pairs)+' futures pairs checked on every timeframe. Zero matches means the rules found no qualifying setup in the cached window.'
  for(const f of page.frames||[]){
   const row=document.createElement('tr'),w=f.TP||0,l=f.SL||0
@@ -97,7 +99,7 @@ async function showTrades(){
  const sequence=++searchSequence
  const params=new URLSearchParams({q:$('search').value.trim(),frame:$('frame').value,status:$('phase').value})
  try{
-  const response=await fetch('/sweep/trades.json?'+params,{cache:'no-store'})
+  const response=await fetch('/'+darkPage+'/trades.json?'+params,{cache:'no-store'})
   if(!response.ok)throw Error('Journal search unavailable')
   const page=await response.json()
   if(sequence===searchSequence)drawTrades(page.rows,page.count)
@@ -251,7 +253,7 @@ window.addEventListener('resize',()=>{const key=selected?.symbol+':'+selected?.f
 async function refresh(){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000)
  try{
-  const response=await fetch('/sweep.json',{cache:'no-store',signal:controller.signal})
+  const response=await fetch('/'+darkPage+'.json',{cache:'no-store',signal:controller.signal})
   if(!response.ok)throw Error('Dashboard data unavailable')
   render(await response.json())
  }catch(error){$('status').textContent='Connection interrupted · retrying';$('status').className='status bad'}

@@ -61,7 +61,7 @@ def plan(point_a,broken,side,tick):
     return dict(entry=float(entry),sl=float(stop),tp=float(target))
 
 
-def scan_frame(five,frame,now,higher=None):
+def scan_frame(five,frame,now,higher=None,break_mode='wick-or-close'):
     step=TF[frame]
     context=[b for b in higher if b.t+step<=now] if higher is not None else closed_higher(
         [b for b in five if b.t+300<=now],frame)
@@ -93,12 +93,16 @@ def scan_frame(five,frame,now,higher=None):
                 if not trend or bos[0]>=choch[0]:
                     continue
                 key=(side,bos[0],choch[0])
-                crossed=(bar.h>bos[1] if side==-1 else bar.l<bos[1])
+                crossed=((bar.c>bos[1] if side==-1 else bar.c<bos[1])
+                         if break_mode=='body-close' else
+                         (bar.h>bos[1] if side==-1 else bar.l<bos[1]))
                 if not crossed or key in used:
                     continue
                 used.add(key)
                 # A BOS and opposite CHoCH in one candle have unknown order.
-                opposite_broken=bar.l<choch[1] if side==-1 else bar.h>choch[1]
+                opposite_broken=((bar.c<choch[1] if side==-1 else bar.c>choch[1])
+                                 if break_mode=='body-close' else
+                                 (bar.l<choch[1] if side==-1 else bar.h>choch[1]))
                 if opposite_broken:
                     continue
                 active[side]=dict(start=bar.t,bos=bos,choch=choch,
@@ -113,7 +117,9 @@ def scan_frame(five,frame,now,higher=None):
                 candidate['point_a']=extreme
                 candidate['point_a_time']=bar.t
             broken=candidate['choch'][1]
-            crossed=bar.l<broken if side==-1 else bar.h>broken
+            crossed=((bar.c<broken if side==-1 else bar.c>broken)
+                     if break_mode=='body-close' else
+                     (bar.l<broken if side==-1 else bar.h>broken))
             if not crossed:
                 continue
             active[side]=None
@@ -134,7 +140,7 @@ def scan_frame(five,frame,now,higher=None):
                                            old=candidate['bos'][1],old_time=candidate['bos'][0],
                                            broken=broken,broken_time=candidate['choch'][0],
                                            choch_time=bar.t,
-                                           break_type='wick-or-close'),
+                                           break_type=break_mode),
                                status='Ready',updated=ready))
     return output
 
