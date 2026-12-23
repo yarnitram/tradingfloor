@@ -147,10 +147,11 @@ function drawChart(trade,all){
  }
  const full=$('chartView').value==='full'
  const first=all.findIndex(b=>b[0]>=trade.start)
- const from=full?Math.max(0,(first<0?0:first)-8):Math.max(0,choch-34)
+ const contextCandles=darkPage==='ltf'?(width<650?60:90):34
+ const from=full?Math.max(0,(first<0?0:first)-8):Math.max(0,choch-contextCandles)
  const bars=all.slice(from,Math.min(all.length,choch+17))
  if(!bars.length)return
- note.textContent=(full?'Full setup':'CHoCH zoom')+' · '+bars.length+' closed '+trade.frame.toUpperCase()+' candles'+
+ note.textContent=(full?'Full setup':darkPage==='ltf'?'Structure context':'CHoCH zoom')+' · '+bars.length+' closed '+trade.frame.toUpperCase()+' candles'+
   (chochMatch<0?' · CHoCH candle not yet in the closed cache':'')+
   (bars[0][0]>trade.start?' · Point A candle is earlier than this view':'')
  const compact=width<650,left=compact?30:46,right=width-(compact?116:174),top=36,bottom=height-46
