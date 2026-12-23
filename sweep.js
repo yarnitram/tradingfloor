@@ -87,58 +87,96 @@ async function selectSetup(trade){
 }
 
 function drawChart(trade,all){
- const canvas=$('setupChart'),width=Math.max(420,canvas.clientWidth),height=460,dpr=window.devicePixelRatio||1
+ all=all.filter(b=>b[0]+300<=Date.now()/1000)
+ const canvas=$('setupChart'),width=Math.max(300,canvas.clientWidth),height=560,dpr=window.devicePixelRatio||1
  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr)
  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr)
- const first=all.findIndex(b=>b[0]>=trade.start)
+ const note=$('chartNote')
  const ready=all.findIndex(b=>b[0]>=trade.ready-300)
- if(first<0||ready<0||all[0][0]>trade.start){
-  $('setupMeta').textContent+=' · Setup candles have rolled out of the 5m cache'
-  ctx.fillStyle='#a9bfd5';ctx.font='14px system-ui';ctx.fillText('Setup candles are no longer in the 5m cache.',20,40)
+ if(ready<0||all[0]?.[0]>trade.ready-300){
+  note.textContent='Setup candles have rolled out of the 5m cache.'
+  ctx.fillStyle='#a9bfd5';ctx.font='14px system-ui';ctx.fillText(note.textContent,20,42)
   return
  }
- const bars=all.slice(Math.max(0,first-12),Math.min(all.length,ready+37))
+ const full=$('chartView').value==='full'
+ const first=all.findIndex(b=>b[0]>=trade.start)
+ const from=full?Math.max(0,first-12):Math.max(0,ready-68)
+ const bars=all.slice(from,Math.min(all.length,ready+33))
  if(!bars.length)return
- const left=24,right=width-128,top=24,bottom=height-38
- const levels=[['POINT A',trade.signal.point_a,'#f9c45e'],['OLD SWING',trade.signal.old,'#829bb3'],
-  ['CHoCH',trade.signal.broken,'#8db6ff'],
-  ['ENTRY',trade.levels.entry,'#4fe0bc'],['SL',trade.levels.sl,'#ff8c89'],['TP',trade.levels.tp,'#4fe0bc']]
- const values=bars.flatMap(b=>[b[2],b[3]]).concat(levels.map(x=>x[1]))
+ note.textContent=(full?'Full setup':'CHoCH zoom')+' · '+bars.length+' closed 5m candles'+
+  (bars[0][0]>trade.start?' · Point A candle is earlier than this view':'')
+ const compact=width<650,left=compact?30:46,right=width-(compact?116:174),top=36,bottom=height-46
+ const candleRight=left+(right-left)*.78
+ const signal=trade.signal||{},lv=trade.levels||{}
+ const levels=[['SL',lv.sl,'#ff817c'],['POINT A',signal.point_a,'#f9c45e'],
+  ['OLD SWING',signal.old,'#9aabc0'],['CHoCH',signal.broken,'#8db6ff'],
+  ['ENTRY',lv.entry,'#4fe0bc'],['TP',lv.tp,'#4fe0bc']].filter(item=>Number.isFinite(item[1]))
+ const values=bars.flatMap(b=>[b[2],b[3]]).concat(levels.map(item=>item[1]))
  const lo=Math.min(...values),hi=Math.max(...values),padding=(hi-lo||1)*.06
  const y=p=>bottom-(p-(lo-padding))/(hi-lo+2*padding)*(bottom-top)
- const x=i=>left+(i+.5)*(right-left)/bars.length
- ctx.strokeStyle='#22384b';ctx.lineWidth=1
- for(let i=0;i<5;i++){const yy=top+i*(bottom-top)/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke()}
- const markers=[['POINT A',trade.signal?.point_a_time??trade.start,'#f9c45e'],
-   ['CHoCH',trade.signal?.choch_time??trade.ready-300,'#8db6ff']]
- for(const [label,time,color] of markers){
-  const index=bars.findIndex(b=>b[0]>=time)
-  if(index<0)continue
-  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x(index),top);ctx.lineTo(x(index),bottom);ctx.stroke();ctx.setLineDash([])
-  ctx.font='bold 10px system-ui';ctx.fillText(label,Math.min(x(index)+4,right-55),top+12)
+ const x=i=>left+(i+.5)*(candleRight-left)/bars.length
+ const indexAt=t=>Math.max(0,Math.min(bars.length-1,bars.findIndex(b=>b[0]>=t)))
+ const readyIndex=indexAt(trade.ready-300)
+ const boxLeft=Math.min(right-18,Math.max(left+18,x(readyIndex)+4))
+ ctx.strokeStyle='#24384b';ctx.lineWidth=1
+ for(let i=0;i<6;i++){
+  const yy=top+i*(bottom-top)/5
+  ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke()
  }
- const candleWidth=Math.max(2,Math.min(8,(right-left)/bars.length*.55))
+ // Risk/reward zones are drawn behind the actual candles.
+ if(Number.isFinite(lv.entry)&&Number.isFinite(lv.sl)&&Number.isFinite(lv.tp)){
+  for(const [end,color,outline] of [[lv.sl,'rgba(255,95,98,.23)','#b45159'],[lv.tp,'rgba(42,195,151,.20)','#2d8a76']]){
+   const yy=Math.min(y(lv.entry),y(end)),hh=Math.abs(y(lv.entry)-y(end))
+   ctx.fillStyle=color;ctx.fillRect(boxLeft,yy,right-boxLeft,hh)
+   ctx.strokeStyle=outline;ctx.strokeRect(boxLeft,yy,right-boxLeft,hh)
+  }
+ }
+ const lineStart={
+  'POINT A':signal.point_a_time??trade.start,
+  'OLD SWING':signal.old_time??trade.start,
+  'CHoCH':signal.broken_time??trade.start
+ }
+ for(const [name,value,color] of levels){
+  const yy=y(value)
+  ctx.strokeStyle=color;ctx.lineWidth=name==='CHoCH'?2:1.5
+  ctx.setLineDash(name==='CHoCH'||name==='OLD SWING'?[]:[5,4])
+  ctx.beginPath();ctx.moveTo(lineStart[name]==null?boxLeft:x(indexAt(lineStart[name])),yy);ctx.lineTo(right,yy);ctx.stroke()
+ }
+ ctx.setLineDash([])
+ for(const [name,time,color] of [['A',signal.point_a_time??trade.start,'#f9c45e'],
+                                   ['CHoCH',signal.choch_time??trade.ready-300,'#8db6ff']]){
+  if(time<bars[0][0]||time>bars.at(-1)[0])continue
+  const xx=x(indexAt(time))
+  ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.setLineDash([3,4])
+  ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,bottom);ctx.stroke();ctx.setLineDash([])
+  ctx.fillStyle=color;ctx.font='bold 11px system-ui';ctx.fillText(name,Math.min(xx+4,right-45),top+14)
+ }
+ const candleWidth=Math.max(2,Math.min(11,(candleRight-left)/bars.length*.67))
  for(let i=0;i<bars.length;i++){
-  const b=bars[i],shade=b[4]>=b[1]?'#4fe0bc':'#ff8c89',xx=x(i)
+  const b=bars[i],shade=b[4]>=b[1]?'#36c9ae':'#f06568',xx=x(i)
   ctx.strokeStyle=shade;ctx.fillStyle=shade;ctx.lineWidth=1.4
   ctx.beginPath();ctx.moveTo(xx,y(b[2]));ctx.lineTo(xx,y(b[3]));ctx.stroke()
   const a=y(Math.max(b[1],b[4])),z=y(Math.min(b[1],b[4]))
   ctx.fillRect(xx-candleWidth/2,a,candleWidth,Math.max(2,z-a))
  }
- ctx.font='11px system-ui'
  const labels=levels.map(([name,value,color])=>({name,value,color,actual:y(value)})).sort((a,b)=>a.actual-b.actual)
- let previous=top-17
+ let previous=top-22
  for(let i=0;i<labels.length;i++){
-  const label=labels[i],yy=label.actual
-  label.position=Math.min(bottom-(labels.length-i-1)*17,Math.max(yy,previous+17))
+  const label=labels[i]
+  label.position=Math.min(bottom-(labels.length-i-1)*22,Math.max(label.actual,previous+22))
   previous=label.position
-  const {name,value,color}=label
-  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.setLineDash([5,5])
-  ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.setLineDash([])
-  ctx.fillText(name+' '+number(value),right+9,label.position+4)
+  ctx.fillStyle=label.color;ctx.font='bold 11px system-ui'
+  ctx.fillText(label.name+' '+number(label.value),right+7,label.position+4)
+  if(Math.abs(label.position-label.actual)>3){
+   ctx.strokeStyle=label.color;ctx.lineWidth=1
+   ctx.beginPath();ctx.moveTo(right,label.actual);ctx.lineTo(right+5,label.position);ctx.stroke()
+  }
  }
- ctx.fillStyle='#8fa8c1';ctx.fillText(date(bars[0][0]),left,height-7);ctx.fillText(date(bars.at(-1)[0]),Math.max(left,right-130),height-7)
+ ctx.fillStyle='#9bb1c7';ctx.font='11px system-ui'
+ ctx.fillText(date(bars[0][0]),left,height-12)
+ ctx.fillText(date(bars.at(-1)[0]),Math.max(left,candleRight-125),height-12)
 }
+ $('chartView').addEventListener('change',()=>{if(selected&&chartCache.has(selected.symbol))drawChart(selected,chartCache.get(selected.symbol).bars)})
 window.addEventListener('resize',()=>{if(selected&&chartCache.has(selected.symbol))drawChart(selected,chartCache.get(selected.symbol).bars)})
 
 async function refresh(){
