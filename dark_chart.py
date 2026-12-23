@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 from engine import TF, Bar
 from market_history import load
-from sweep_choch import closed_higher
+from sweep_choch import closed_higher, swings
 from signal_card import font, PHT, BG, PANEL, STROKE, WHITE, MUTED, GOLD, RED, GREEN, BLUE
 from lifecycle import price
 
@@ -40,9 +40,6 @@ def render(event, root=Path('data/market-v2/candles')):
     bars = frame_bars(data, frame, event['updated'])
     if not bars:
         raise ValueError('No closed timeframe candles')
-    partial = partial_bar(data, frame, event['updated'])
-    if partial:
-        bars.append(partial)
     step = TF[frame]
     start = event.get('start', event['ready'])
     selected = [b for b in bars if start - 14 * step <= b.t <= event['updated']]
@@ -50,10 +47,11 @@ def render(event, root=Path('data/market-v2/candles')):
     if not selected:
         raise ValueError('Setup candles have rolled out of cache')
     lv, signal = event['levels'], event['signal']
-    levels = [('POINT A', signal['point_a'], GOLD),
-              ('OLD SWING', signal['old'], MUTED),
-              ('CHoCH', signal['broken'], BLUE),
-              ('ENTRY', lv['entry'], GREEN),
+    levels = [('POINT A / 1', signal['point_a'], WHITE),
+              ('BOS/IDM', signal['old'], GOLD),
+              ('CHoCH / 0', signal['broken'], GOLD),
+              ('0.618', signal['broken'] + .618 * (signal['point_a'] - signal['broken']), WHITE),
+              ('ENTRY 0.382', lv['entry'], GREEN),
               ('STOP', lv['sl'], RED),
               ('TARGET', lv['tp'], GREEN)]
     image = Image.new('RGB', (1080, 850), BG)
@@ -66,9 +64,8 @@ def render(event, root=Path('data/market-v2/candles')):
     draw.text((1014, 80), event['status'].upper(), font=font(23, True), fill=GREEN if event['status'] in ('Ready', 'TP') else RED, anchor='ra')
     stamp = datetime.fromtimestamp(event['updated'], PHT).strftime('%d %b %Y  %H:%M PHT')
     draw.text((1014, 117), stamp, font=font(17, False), fill=MUTED, anchor='ra')
-    if partial:
-        draw.text((1014, 143), 'LAST CANDLE PARTIAL · CLOSED 5M ONLY',
-                  font=font(14, True), fill=GOLD, anchor='ra')
+    draw.text((1014, 143), f'CLOSED {frame.upper()} CANDLES ONLY',
+              font=font(14, True), fill=GOLD, anchor='ra')
     draw.rounded_rectangle((58, 164, 1022, 606), 14, '#0b1724', STROKE, 2)
     left, right, top, bottom = 83, 760, 203, 566
     points = [value for _, value, _ in levels]
@@ -89,14 +86,27 @@ def render(event, root=Path('data/market-v2/candles')):
         draw.line((xx, y(bar.h), xx, y(bar.l)), fill=color, width=2)
         draw.rectangle((xx - candle_width / 2, y(max(bar.o, bar.c)),
                         xx + candle_width / 2, max(y(min(bar.o, bar.c)), y(max(bar.o, bar.c)) + 2)), fill=color)
-    for label, stamp, color in (('A', signal.get('point_a_time', start), GOLD),
-                                ('CHoCH', signal.get('choch_time', event['ready'] - 300), BLUE)):
-        candle = stamp // step * step
-        index = next((i for i, bar in enumerate(selected) if bar.t == candle), None)
-        if index is not None:
-            xx = x(index)
-            draw.line((xx, top, xx, bottom), fill=color, width=2)
-            draw.text((xx + 5, top + 5), label, font=font(14, True), fill=color)
+    visible={bar.t:i for i,bar in enumerate(selected)}
+    path=[]
+    for reveal,side,stamp,value in swings(bars,step):
+        if reveal>event['updated'] or stamp not in visible:
+            continue
+        if path and path[-1][1]==side:
+            if (side==-1 and value>path[-1][2]) or (side==1 and value<path[-1][2]):
+                path[-1]=(visible[stamp],side,value)
+        else:
+            path.append((visible[stamp],side,value))
+    if len(path)>1:
+        draw.line([(x(i),y(value)) for i,_,value in path],fill=BLUE,width=3)
+    for i,side,value in path:
+        draw.ellipse((x(i)-4,y(value)-4,x(i)+4,y(value)+4),fill=BLUE)
+    a_index=visible.get(signal.get('point_a_time',start)//step*step)
+    c_index=visible.get(signal.get('choch_time',event['ready']-step)//step*step)
+    if a_index is not None and c_index is not None:
+        anchor=next(((i,value) for i,_,value in reversed(path) if i<a_index),None)
+        points=([(x(anchor[0]),y(anchor[1]))] if anchor else [])+[
+            (x(a_index),y(signal['point_a'])),(x(c_index),y(signal['broken']))]
+        draw.line(points,fill=BLUE,width=3)
     labels = sorted([(y(value), name, value, color) for name, value, color in levels])
     previous = top - 44
     for index, (actual, name, value, color) in enumerate(labels):
@@ -108,7 +118,7 @@ def render(event, root=Path('data/market-v2/candles')):
         draw.text((right + 19, position + 7), price(value), font=font(16, True), fill=WHITE)
     draw.text((left, 580), datetime.fromtimestamp(selected[0].t, PHT).strftime('%d %b %H:%M'), font=font(15, False), fill=MUTED)
     draw.text((right, 580), datetime.fromtimestamp(selected[-1].t + step, PHT).strftime('%d %b %H:%M'), font=font(15, False), fill=MUTED, anchor='ra')
-    columns = [('POINT A', signal['point_a']), ('OLD SWING', signal['old']),
+    columns = [('POINT A', signal['point_a']), ('BOS/IDM', signal['old']),
                ('CHoCH', signal['broken']), ('ENTRY', lv['entry']),
                ('SL', lv['sl']), ('TP', lv['tp'])]
     for index, (label, value) in enumerate(columns):

@@ -4,93 +4,93 @@ import unittest
 from engine import Bar, TF
 import paper_journal as journal
 import sweep_choch as sweep
-from sweep_audit import replay_symbol
 
 
 class SweepChoch(unittest.TestCase):
-    def test_examples_use_point_a_and_broken_swing(self):
-        short=sweep.plan(.03737,.03153,-1,sweep.Decimal('.00001'))
-        self.assertEqual((short['entry'],short['sl']),(.03376,.03738))
-        self.assertAlmostEqual((short['entry']-short['tp'])/(short['sl']-short['entry']),2.85,delta=.001)
-        long=sweep.plan(.06747,.10794,1,sweep.Decimal('.00001'))
-        self.assertEqual((long['entry'],long['sl']),(.09248,.06746))
-        self.assertAlmostEqual((long['tp']-long['entry'])/(long['entry']-long['sl']),2.85,delta=.001)
+    def fixture(self, frame='1h', *, same_candle=False):
+        step=TF[frame]
+        bars=[]
+        for i in range(30):
+            high,low=105,95
+            if i==6: high=110       # Previous high
+            if i==9: low=80         # Previous low
+            if i==16: high=120      # Higher high: BOS/IDM
+            if i==19: low=90        # Higher low: CHoCH
+            if i==26: high=121      # Break the high on this timeframe
+            if i==27 or (same_candle and i==26): low=89
+            bars.append(Bar(i*step,100,high,low,100))
+        return bars
 
-    def fixture(self,frame='1h'):
-        five=[]
-        count=TF[frame]//300
-        for hour in range(16):
-            for sub in range(count):
-                high,low=105,95
-                if hour==6 and sub==0: high=120
-                if hour==8 and sub==0: low=90
-                if hour==14 and sub==0: high=121
-                if hour==14 and sub==1: low=89
-                five.append(Bar(hour*TF[frame]+sub*300,100,high,low,100))
-        return five
-
-    def test_all_three_timeframes_find_the_same_pattern(self):
+    def test_uptrend_to_downtrend_uses_only_closed_setup_timeframe_candles(self):
         for frame in sweep.FRAMES:
             with self.subTest(frame=frame):
-                five=self.fixture(frame)
-                ready=14*TF[frame]+600
-                setups=sweep.scan_frame(five,frame,ready)
-                self.assertEqual(len(setups),1)
-                self.assertEqual((setups[0]['frame'],setups[0]['ready']),(frame,ready))
+                bars=self.fixture(frame)
+                step=TF[frame]
+                self.assertEqual(sweep.scan_frame([],frame,27*step,bars),[])
+                rows=sweep.scan_frame([],frame,28*step,bars)
+                self.assertEqual(len(rows),1)
+                trade=rows[0]
+                self.assertEqual((trade['side'],trade['ready'],trade['step']),(-1,28*step,step))
+                self.assertEqual((trade['signal']['old'],trade['signal']['broken'],
+                                  trade['signal']['point_a']),(120,90,121))
+                self.assertEqual(trade['levels']['entry'],102.0)
+                self.assertGreater(trade['levels']['sl'],121)
+                self.assertLess(trade['levels']['tp'],trade['levels']['entry'])
 
-    def test_older_4h_swings_remain_visible_with_native_history(self):
-        five=self.fixture('4h')
-        ready=14*TF['4h']+600
-        truncated=[b for b in five if b.t>=13*TF['4h']]
-        self.assertEqual(sweep.scan_frame(truncated,'4h',ready),[])
-        higher=sweep.closed_higher(five,'4h')
-        candidate=sweep.scan_frame(truncated,'4h',ready,higher)[0]
-        self.assertEqual(candidate['signal']['old'],120)
-        self.assertEqual(candidate['signal']['point_a_time'],14*TF['4h'])
+    def test_downtrend_to_uptrend_is_reverse(self):
+        step=TF['1h']
+        bars=[]
+        for i in range(30):
+            high,low=105,95
+            if i==6: low=90
+            if i==9: high=120
+            if i==16: low=80
+            if i==19: high=110
+            if i==26: low=79
+            if i==27: high=111
+            bars.append(Bar(i*step,100,high,low,100))
+        rows=sweep.scan_frame([], '1h',28*step,bars)
+        self.assertEqual(len(rows),1)
+        trade=rows[0]
+        self.assertEqual((trade['side'],trade['signal']['old'],
+                          trade['signal']['broken'],trade['signal']['point_a']),
+                         (1,80,110,79))
+        self.assertLess(trade['levels']['sl'],79)
+        self.assertGreater(trade['levels']['tp'],trade['levels']['entry'])
 
-    def test_2h_search_uses_extended_1h_cache(self):
-        five=self.fixture('2h')
-        ready=14*TF['2h']+600
-        truncated=[b for b in five if b.t>=13*TF['2h']]
-        self.assertEqual(sweep.scan_frame(truncated,'2h',ready),[])
-        one=sweep.closed_higher(five,'1h')
-        matches=sweep.scan(truncated,ready,{'1h':one})
-        self.assertTrue(any(row['frame']=='2h' for row in matches))
+    def test_same_candle_bos_and_choch_is_rejected(self):
+        bars=self.fixture(same_candle=True)
+        self.assertEqual(sweep.scan_frame([], '1h',28*3600,bars),[])
 
-    def test_swing_is_revealed_only_after_five_right_candles(self):
-        five=self.fixture()
-        self.assertEqual(sweep.scan_frame(five,'1h',14*3600),[])
-        setup=sweep.scan_frame(five,'1h',14*3600+600)
-        self.assertEqual(len(setup),1)
-        self.assertEqual((setup[0]['side'],setup[0]['signal']['old'],
-                          setup[0]['signal']['broken']),(-1,120,90))
-        self.assertEqual(setup[0]['ready'],14*3600+600)
-        self.assertEqual(sweep.scan_frame(five,'1h',14*3600+300),[])
+    def test_flat_structure_is_not_called_an_uptrend_reversal(self):
+        bars=self.fixture()
+        bars[9]=Bar(9*3600,100,105,92,100)  # Latest low 90 is lower, not HL.
+        self.assertEqual(sweep.scan_frame([], '1h',28*3600,bars),[])
 
-    def test_paper_cohort_is_separate_from_crt(self):
+    def test_2h_uses_complete_aligned_1h_pairs(self):
+        bars=self.fixture('2h')
+        one=[]
+        for b in bars:
+            one.extend((Bar(b.t,b.o,b.h,b.l,b.c),
+                        Bar(b.t+3600,b.o,b.h,b.l,b.c)))
+        data=sweep.sources([],28*7200,{'1h':one})
+        self.assertEqual(data['2h'][26],bars[26])
+        self.assertEqual(len(sweep.scan_frame([], '2h',28*7200,data['2h'])),1)
+
+    def test_paper_fill_waits_for_next_timeframe_candle(self):
+        bars=self.fixture()
+        candidate=sweep.scan_frame([], '1h',28*3600,bars)[0]
         db=sqlite3.connect(':memory:')
         self.addCleanup(db.close)
-        crt=journal.initialize(db,{'engine':'crt'},0)
-        other=journal.initialize(db,{'engine':'sweep_choch'},0)
-        self.assertNotEqual(crt[0],other[0])
-        candidate=sweep.scan_frame(self.fixture(),'1h',14*3600+600)[0]
-        journal.record(db,other,'DEMO_USDT',[candidate],[],candidate['ready'])
-        self.assertEqual(journal.report(db,other,candidate['ready'])['counts'],{'Ready':1})
-        self.assertEqual(journal.report(db,crt,candidate['ready'])['counts'],{})
-
-    def test_future_price_precision_does_not_change_a_ready_setup(self):
-        five=self.fixture()
-        ready=14*3600+600
-        original=sweep.scan_frame(five,'1h',ready)[0]['levels']
-        later=five+[Bar(16*3600,100,105.00001,95,100)]
-        self.assertEqual(sweep.scan_frame(later,'1h',16*3600+300)[0]['levels'],original)
-
-    def test_read_only_replay_follows_the_paper_fill_rule(self):
-        five=self.fixture()
-        before=list(five)
-        rows=replay_symbol('DEMO_USDT',five)
-        self.assertEqual([(t['frame'],t['status']) for t in rows],[('1h','Open')])
-        self.assertEqual(five,before)
+        cohort=journal.initialize(db,{'engine':'bos_choch','version':2},0)
+        journal.record(db,cohort,'DEMO_USDT',[candidate],{'1h':bars},28*3600)
+        self.assertEqual(journal.report(db,cohort,28*3600)['counts'],{'Ready':1})
+        entry=candidate['levels']['entry']
+        next_bar=Bar(28*3600,entry+1,entry+2,entry-.1,entry+.5)
+        journal.record(db,cohort,'DEMO_USDT',[],{'1h':bars+[next_bar]},28*3600+300)
+        self.assertEqual(journal.report(db,cohort,28*3600+300)['counts'],{'Ready':1})
+        journal.record(db,cohort,'DEMO_USDT',[],{'1h':bars+[next_bar]},29*3600)
+        self.assertEqual(journal.report(db,cohort,29*3600)['counts'],{'Open':1})
 
 
 if __name__=='__main__':

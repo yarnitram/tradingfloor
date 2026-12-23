@@ -7,17 +7,18 @@ import json
 from market_history import load
 from paper_journal import advance
 from profitability import net_trade
-from sweep_choch import scan
+from sweep_choch import scan, sources
 
 
-def replay_symbol(symbol, five):
+def replay_symbol(symbol, five, higher=None):
     if not five:
         return []
     now=five[-1].t+300
     rows=[]
-    for candidate in scan(five,now):
+    candles=sources(five,now,higher)
+    for candidate in scan(five,now,higher):
         trade=dict(candidate,symbol=symbol,cursor=candidate['ready'])
-        advance(trade,five,now)
+        advance(trade,candles[candidate['frame']],now)
         rows.append(trade)
     return rows
 
@@ -31,8 +32,9 @@ def audit(root, symbols):
     used=unavailable=0
     for symbol in symbols:
         try:
-            five=load(root/'candles'/(symbol+'.z'))['5m']
-            rows=replay_symbol(symbol,five)
+            data=load(root/'candles'/(symbol+'.z'))
+            five=data['5m']
+            rows=replay_symbol(symbol,five,data)
         except (KeyError,OSError,ValueError):
             unavailable+=1
             continue

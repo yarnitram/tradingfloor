@@ -101,10 +101,10 @@ def line(t):
               'Open':'Limit entry filled; tracking stop and target.',
               'TP':'Paper target reached.', 'SL':'Paper stop reached.',
               'Expired':'Limit entry was not filled before expiry.',
-              'Ambiguous':'Stop and target ordering cannot be resolved from this 5m candle.',
+              'Ambiguous':f"Stop and target ordering cannot be resolved from this {t['frame'].upper()} candle.",
               'Gap':'A candle gap prevented reliable status tracking.'}.get(t['status'],'')
         return (f"**Dark System · {direction} {symbol} · {t['frame'].upper()}** · {t['status']}{result} · {stamp} PHT\n"
-                f"Point A {price(signal['point_a'])} at {start} · Old swing {price(signal['old'])} · CHoCH {price(signal['broken'])} at {ready} PHT\n"
+                f"Point A {price(signal['point_a'])} at {start} · BOS/IDM {price(signal['old'])} · CHoCH {price(signal['broken'])} at {ready} PHT\n"
                 f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · R:R 1 : {rr:.2f}{fill}\n"
                 f"{note} · [Chart and paper journal](https://13.229.106.189/sweep)")
     frame=timeframe(t)

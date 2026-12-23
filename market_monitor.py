@@ -108,7 +108,9 @@ def analyze(data, now, collect=False, since=0):
                 active=active)
     if collect:
         result['_milestones']=result_events
-        result['_sweep_candidates']=sweep_choch.scan(five,now,data)
+        result['_sweep_bars']=sweep_choch.sources(five,now,data)
+        result['_sweep_candidates']=[candidate for frame in sweep_choch.FRAMES
+            for candidate in sweep_choch.scan_frame(five,frame,now,result['_sweep_bars'][frame])]
         return result,candidates,five
     return result
 
@@ -346,11 +348,12 @@ def serve():
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
     cohort=journal.initialize(db,CONFIG,int(time.time()))
     daily_cohort=journal.initialize(db,daily_crt.CONFIG,int(time.time()),frame='1d')
-    sweep_cohort=journal.initialize(db,{'engine':'sweep_choch','version':1,
+    sweep_cohort=journal.initialize(db,{'engine':'bos_choch','version':2,
                                          'frames':sweep_choch.FRAMES,'reward':2.85},int(time.time()))
     body_atr.rescore(db,cohort[0],CACHE)
     routes=routing.routes(cohort[0])
-    dark_routes={key:value for key,value in routes.items() if key in (routing.DARK,routing.DARK_JOURNAL)}
+    dark_routes={key:value for key,value in routing.routes(sweep_cohort[0]).items()
+                 if key in (routing.DARK,routing.DARK_JOURNAL)}
     routes={key:value for key,value in routes.items() if key not in (routing.DARK,routing.DARK_JOURNAL)}
     delivery='Waiting' if routes else 'Off'
     scope=routes.get(routing.DEFAULT,cohort[0]+'/disabled')
@@ -414,12 +417,13 @@ def serve():
                 daily_candidates=row.pop('_daily_candidates',[])
                 daily_pending=row.pop('_daily_milestones',[])
                 sweep_candidates=row.pop('_sweep_candidates',[])
+                sweep_bars=row.pop('_sweep_bars',{})
                 for candidate in sweep_candidates:
                     sweep_matches[candidate['frame']]+=1
                 if bars:
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
                     daily_changes=journal.record(db,daily_cohort,sym,daily_candidates,bars,row['asof'])
-                    dark_changes=journal.record(db,sweep_cohort,sym,sweep_candidates,bars,row['asof'])
+                    dark_changes=journal.record(db,sweep_cohort,sym,sweep_candidates,sweep_bars,row['asof'])
                     if dark_alerts and dark_changes:
                         dark_alerts.dropped+=dark_alerts.enqueue(
                             db,(dict(t,strategy='dark_system') for t in dark_changes))

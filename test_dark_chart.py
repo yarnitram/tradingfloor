@@ -39,7 +39,7 @@ class DarkChart(unittest.TestCase):
             self.assertEqual(Image.open(BytesIO(png)).size,(1080,850))
         event.update(strategy='dark_system')
         message=lifecycle.line(event)
-        for detail in ('Dark System','Point A','Old swing','CHoCH','Entry','SL','TP','R:R'):
+        for detail in ('Dark System','Point A','BOS/IDM','CHoCH','Entry','SL','TP','R:R'):
             self.assertIn(detail,message)
 
     @patch('urllib.request.build_opener')

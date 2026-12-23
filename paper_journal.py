@@ -28,6 +28,7 @@ def initialize(db, cfg, now, frame='4h'):
 
 def advance(trade, bars, now):
     lv, d = trade['levels'], trade['side']
+    step=trade.get('step',300)
     # Reconcile Ready rows created before the two-sided rejection rule existed.
     if trade['status']=='Ready' and trade.get('range'):
         for b in bars:
@@ -35,12 +36,12 @@ def advance(trade, bars, now):
                 trade.update(status='Failed CRT',updated=b.t+300)
                 return
     for b in bars:
-        if b.t < trade['cursor'] or b.t + 300 > now:
+        if b.t < trade['cursor'] or b.t + step > now:
             continue
         if b.t != trade['cursor']:
             trade.update(status='Gap', updated=now)
             break
-        end = b.t + 300
+        end = b.t + step
         trade['cursor'] = end
         already_open = trade['status'] == 'Open'
         if trade['status'] == 'Ready':
@@ -103,7 +104,7 @@ def record(db, cohort, sym, candidates, bars, now):
         t = json.loads(body)
         previous = t['status']
         previous_tp2=t.get('tp2_hit')
-        advance(t,bars,now)
+        advance(t,bars[t['frame']] if isinstance(bars,dict) else bars,now)
         db.execute('UPDATE paper SET status=?, cursor=?, body=? WHERE k=? AND symbol=? AND setup=?',
                    (t['status'],t['cursor'],json.dumps(t),key,sym,t['id']))
         if t.get('tp2_hit') and not previous_tp2:
@@ -152,7 +153,8 @@ def report(db, cohort, now):
     key = cohort[0]
     counts = dict(db.execute('SELECT status,count(*) FROM paper WHERE k=? GROUP BY status', (key,)))
     stale, gross = db.execute("""
-        SELECT count(*) FILTER (WHERE status IN ('Ready','Open') AND cursor < ?),
+        SELECT count(*) FILTER (WHERE status IN ('Ready','Open') AND
+            cursor + coalesce(json_extract(body,'$.step'),300) < ?),
                total(json_extract(body,'$.R')) FROM paper WHERE k=?""", (now-900,key)).fetchone()
     recent = [json.loads(row[0]) for row in db.execute("""
         SELECT body FROM paper WHERE k=? ORDER BY json_extract(body,'$.updated') DESC LIMIT 50""", (key,))]

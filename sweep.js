@@ -115,7 +115,7 @@ async function selectSetup(trade){
  selected=trade
  $('setupPanel').hidden=false
  $('setupTitle').textContent=trade.symbol+' · '+trade.frame.toUpperCase()+' · '+(trade.side===1?'Long':'Short')+' · '+trade.status
- $('setupMeta').textContent='Point A '+number(trade.signal?.point_a)+' · Old swing '+number(trade.signal?.old)+' · CHoCH '+number(trade.signal?.broken)+' · Entry '+number(trade.levels.entry)+' · SL '+number(trade.levels.sl)+' · TP '+number(trade.levels.tp)
+ $('setupMeta').textContent='Point A '+number(trade.signal?.point_a)+' · BOS/IDM '+number(trade.signal?.old)+' · CHoCH '+number(trade.signal?.broken)+' · Entry '+number(trade.levels.entry)+' · SL '+number(trade.levels.sl)+' · TP '+number(trade.levels.tp)
  drawTrades(listed,listedCount)
  try{
   const key=trade.symbol+':'+trade.frame,sourceFrame=trade.frame==='2h'?'1h':trade.frame
@@ -154,9 +154,12 @@ function drawChart(trade,all){
  const compact=width<650,left=compact?30:46,right=width-(compact?116:174),top=36,bottom=height-46
  const candleRight=left+(right-left)*.78
  const signal=trade.signal||{},lv=trade.levels||{}
- const levels=[['SL',lv.sl,'#ff817c'],['POINT A',signal.point_a,'#f9c45e'],
-  ['OLD SWING',signal.old,'#9aabc0'],['CHoCH',signal.broken,'#8db6ff'],
-  ['ENTRY',lv.entry,'#4fe0bc'],['TP',lv.tp,'#4fe0bc']].filter(item=>Number.isFinite(item[1]))
+ const reference=Number.isFinite(signal.point_a)&&Number.isFinite(signal.broken)?
+  signal.broken+.618*(signal.point_a-signal.broken):null
+ const levels=[['SL',lv.sl,'#ff817c'],['POINT A · 1',signal.point_a,'#dce9ff'],
+  ['BOS/IDM',signal.old,'#f9c45e'],['CHoCH · 0',signal.broken,'#f9c45e'],
+  ['0.618',reference,'#dce9ff'],['ENTRY · 0.382',lv.entry,'#4fe0bc'],
+  ['TP',lv.tp,'#4fe0bc']].filter(item=>Number.isFinite(item[1]))
  const values=bars.flatMap(b=>[b[2],b[3]]).concat(levels.map(item=>item[1]))
  const lo=Math.min(...values),hi=Math.max(...values),padding=(hi-lo||1)*.06
  const y=p=>bottom-(p-(lo-padding))/(hi-lo+2*padding)*(bottom-top)
@@ -179,7 +182,7 @@ function drawChart(trade,all){
  }
  const visibleSwings=structureSwings(all).filter(p=>p.index>=from&&p.index<from+bars.length)
  if(visibleSwings.length){
-  ctx.strokeStyle='#d2ab66';ctx.lineWidth=1.7;ctx.setLineDash([])
+  ctx.strokeStyle='#3186ff';ctx.lineWidth=2;ctx.setLineDash([])
   ctx.beginPath()
   visibleSwings.forEach((p,i)=>{const xx=x(p.index-from),yy=y(p.price);if(i)ctx.lineTo(xx,yy);else ctx.moveTo(xx,yy)})
   ctx.stroke()
@@ -192,15 +195,28 @@ function drawChart(trade,all){
   }
   ctx.textAlign='start'
  }
+ if(Number.isFinite(signal.point_a)&&Number.isFinite(signal.broken)){
+  const aTime=signal.point_a_time??trade.start,cTime=signal.choch_time??trade.ready-step
+  if(aTime>=bars[0][0]&&cTime<=bars.at(-1)[0]){
+   const aIndex=indexAt(aTime),cIndex=indexAt(cTime),prior=visibleSwings.filter(p=>p.index-from<aIndex).at(-1)
+   ctx.strokeStyle='#3186ff';ctx.lineWidth=2;ctx.setLineDash([]);ctx.beginPath()
+   if(prior)ctx.moveTo(x(prior.index-from),y(prior.price));else ctx.moveTo(x(aIndex),y(signal.point_a))
+   ctx.lineTo(x(aIndex),y(signal.point_a));ctx.lineTo(x(cIndex),y(signal.broken));ctx.stroke()
+   ctx.fillStyle='#3186ff'
+   for(const [xx,yy] of [[x(aIndex),y(signal.point_a)],[x(cIndex),y(signal.broken)]]){
+    ctx.beginPath();ctx.arc(xx,yy,3.5,0,Math.PI*2);ctx.fill()
+   }
+  }
+ }
  const lineStart={
-  'POINT A':signal.point_a_time??trade.start,
-  'OLD SWING':signal.old_time??trade.start,
-  'CHoCH':signal.broken_time??trade.start
+  'POINT A · 1':signal.point_a_time??trade.start,
+  'BOS/IDM':signal.old_time??trade.start,
+  'CHoCH · 0':signal.broken_time??trade.start
  }
  for(const [name,value,color] of levels){
   const yy=y(value)
-  ctx.strokeStyle=color;ctx.lineWidth=name==='CHoCH'?2:1.5
-  ctx.setLineDash(name==='CHoCH'||name==='OLD SWING'?[]:[5,4])
+  ctx.strokeStyle=color;ctx.lineWidth=name==='CHoCH · 0'||name==='BOS/IDM'?2:1.5
+  ctx.setLineDash(name==='CHoCH · 0'||name==='BOS/IDM'?[7,5]:[5,4])
   ctx.beginPath();ctx.moveTo(lineStart[name]==null?boxLeft:x(indexAt(lineStart[name])),yy);ctx.lineTo(right,yy);ctx.stroke()
  }
  ctx.setLineDash([])
