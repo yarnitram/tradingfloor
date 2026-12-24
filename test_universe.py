@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 from tempfile import TemporaryDirectory
 from pathlib import Path
-from universe import symbols, refresh
+from universe import DIRECTORY, symbols, refresh
 
 
 def row(name, state=0, kind=1, settle='USDT'):
@@ -10,6 +10,9 @@ def row(name, state=0, kind=1, settle='USDT'):
 
 
 class Discovery(unittest.TestCase):
+    def test_full_contract_directory(self):
+        self.assertEqual(DIRECTORY, 'https://api.mexc.com/api/v1/contract/detail')
+
     def test_eligible(self):
         a = row('1000ABC_USDT')
         rows = [a, a, row('OTHER_USDT',4), row('D_USDT',0,2), row('A_USDC',0,1,'USDC')]

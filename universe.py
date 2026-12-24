@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from feeds import get
 
-DIRECTORY = 'https://api.mexc.com/api/v1/contract/detail/country'
+DIRECTORY = 'https://api.mexc.com/api/v1/contract/detail'
 
 
 def symbols(payload):
