@@ -69,6 +69,15 @@ class DailyCRT(unittest.TestCase):
         self.assertEqual(with_zone['status'],'Ready')
         self.assertIn('FVG',with_zone['zones'])
 
+    def test_daily_ready_uses_external_15m_break(self):
+        self.cfg['external_structure']=True
+        event=dict(time=self.validated+900,side=-1,origin=110,wick=100,
+                   broken=101,kind='MSS',structure='external')
+        with patch('engine.external_structure',return_value=[event]):
+            result=self.result(self.validated+900)
+        self.assertEqual(result['status'],'Ready')
+        self.assertEqual(result['signal'],event)
+
     def test_break_after_sweep_waits_for_c3_then_becomes_ready(self):
         event=dict(time=self.c2+1800,side=-1,origin=120,wick=110,
                    broken=101,kind='MSS')
@@ -124,7 +133,7 @@ class DailyCRT(unittest.TestCase):
         import paper_journal as journal
         event=dict(time=self.validated+900,side=-1,origin=110,wick=100,
                    broken=101,kind='CHoCH')
-        with patch('engine.structure',return_value=([event],[])):
+        with patch('engine.external_structure',return_value=[event]):
             _,candidates,_=daily_crt.analyze(self.data,self.validated+900)
         self.assertEqual(len(candidates),1)
         with closing(sqlite3.connect(':memory:')) as db:

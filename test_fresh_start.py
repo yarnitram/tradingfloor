@@ -1,9 +1,10 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import fresh_start
-from engine import Bar
+from engine import Bar, structure
 from feeds import demo
 from market_monitor import analyze
 
@@ -36,9 +37,11 @@ class Reset(unittest.TestCase):
         data,now=demo()
         first=data['4h'][0].t
         data['4h']=[Bar(first-i*14400,105,106,104,105) for i in range(25,0,-1)]+data['4h']
-        before,trades,_=analyze(data,now,True)
-        self.assertTrue(trades)
-        after,trades,_=analyze(data,now,True,now)
+        internal,_=structure(data['5m'],300)
+        with patch('engine.external_structure',return_value=internal):
+            before,trades,_=analyze(data,now,True)
+            self.assertTrue(trades)
+            after,trades,_=analyze(data,now,True,now)
         self.assertFalse(trades)
         self.assertFalse(after['active'])
         self.assertFalse(after['_milestones'])

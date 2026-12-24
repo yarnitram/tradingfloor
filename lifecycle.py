@@ -73,7 +73,8 @@ def explanation(t):
         lines.append(f"The {frame.upper()} candle swept the {edge} at {price(bounds[0 if long else 1])} and closed inside the range.")
     if 'broken' in sig:
         cross='above' if long else 'below'
-        lines.append(f"{small} {sig['kind']} {cross} {price(sig['broken'])} confirmed the setup.")
+        scope='external ' if sig.get('structure')=='external' else ''
+        lines.append(f"{small} {scope}{sig['kind']} {cross} {price(sig['broken'])} confirmed the setup.")
     else:
         lines.append('The original structure break was not recorded.')
     target=f"TP1 at {price(lv['tp'])}"

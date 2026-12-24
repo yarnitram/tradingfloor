@@ -89,7 +89,9 @@ def analyze(data, now, collect=False, since=0):
     ratio = ratios.get(current)
     if ratio is None:
         raise ValueError('ATR warm-up')
-    signals = [s for s in scan(dict(big,**{'5m':five}),'4h',CONFIG,now) if fresh_start.eligible(s,since)]
+    signals = [s for s in scan(dict(big,**{'5m':five}),'4h',
+                               dict(CONFIG,external_structure=True),now)
+               if fresh_start.eligible(s,since)]
     tail = [b for b in five if b.t>=current]
     active = []
     for row in signals:

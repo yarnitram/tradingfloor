@@ -54,7 +54,7 @@ function updateList(reset=false){
   cell(name,'small',r.tick?(data.now-r.tick)+'s ago':'No tick')
   const s=top.s
   const stage=cell(tr,'td',top.stage,s?.side===1?'up':s?.side===-1?'down':top.stage==='Unavailable'?'gold':'')
-  cell(stage,'small',s?[side(s.side),s.signal?.kind].join(' '):r.sweep?setupFrame.toUpperCase()+' preview':'')
+  cell(stage,'small',s?[side(s.side),s.signal?.structure==='external'?'External '+s.signal.kind:s.signal?.kind].join(' '):r.sweep?setupFrame.toUpperCase()+' preview':'')
   cell(tr,'td',fmt(r.price));cell(tr,'td',ratio(top.atr))
   tr.onclick=()=>selectPair(r.symbol)
   tr.onkeydown=e=>{if(e.key==='Enter')tr.click()}
@@ -109,7 +109,7 @@ function detail(){
  }
  for(const item of group.choices){
   const x=item.s
-  $('setup').add(new Option(x?[x.status,side(x.side),x.signal?.kind||'Awaiting break',date(x.start)+' UTC',ratio(x.atr)].join(' · '):'Current '+setupFrame.toUpperCase()+' range · '+r.sweep+' · '+ratio(r.atr),x?.id||'current'))
+  $('setup').add(new Option(x?[x.status,side(x.side),x.signal?.structure==='external'?'External '+x.signal.kind:x.signal?.kind||'Awaiting break',date(x.start)+' UTC',ratio(x.atr)].join(' · '):'Current '+setupFrame.toUpperCase()+' range · '+r.sweep+' · '+ratio(r.atr),x?.id||'current'))
  }
  const id=s?.id||'current',changed=choice!==id
  choice=id;$('setup').value=id
@@ -213,7 +213,7 @@ function paint(){
    const signalY=y(s.signal.broken)
    line(x(Math.max(0,i-8)),signalY,x(i),signalY,'#f9c45e',[7,5],2)
    ctx.fillStyle='#3186ff';ctx.beginPath();ctx.arc(x(i),y(bars[i][4]),4,0,Math.PI*2);ctx.fill()
-   ctx.font='bold 11px system-ui';text(s.signal.kind||'Break',x(i)+6,
+   ctx.font='bold 11px system-ui';text((s.signal.structure==='external'?'External ':'')+(s.signal.kind||'Break'),x(i)+6,
     Math.max(top+12,Math.min(bottom-7,y(bars[i][4])-10)),'#f9c45e')
   }
  }

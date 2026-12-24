@@ -217,7 +217,8 @@ def chart(r,data):
         y=Y(broken)
         for x in range(left,end,14):
             d.line((x,y,x+8,y),fill='#c3cbd6',width=2)
-        text(78,max(top+5,min(bottom-27,y-27)),signal.get('kind','BREAK')+'  '+price(broken),17,WHITE,True,330)
+        label=('EXTERNAL ' if signal.get('structure')=='external' else '')+signal.get('kind','BREAK')
+        text(78,max(top+5,min(bottom-27,y-27)),label+'  '+price(broken),17,WHITE,True,330)
     for i,b in enumerate(bars):
         x=left+(i+.5)*dx
         c=GREEN if b.c>=b.o else RED

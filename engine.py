@@ -54,6 +54,56 @@ def structure(bars,sec,n=5):
         history.append((end,{1:'Bullish',-1:'Bearish',0:'Neutral'}[bias]))
     return events,history
 
+def external_structure(bars,sec,n=5):
+    """Closed-body reversals through a protected HH/HL or LH/LL swing.
+
+    A five-bar pivot is only known after its right-hand bars close. Smaller
+    pivots inside the current external leg cannot replace its protected level.
+    """
+    highs,lows,events=[],[],[]
+    prices_h=[b.h for b in bars]
+    prices_l=[b.l for b in bars]
+    direction=blocked=0
+    protected=origin=None
+    for i,b in enumerate(bars):
+        if i>=2*n:
+            j=i-n
+            p=bars[j]
+            if p.h>max(prices_h[j-n:j]) and p.h>max(prices_h[j+1:i+1]):
+                highs.append((p.t,p.h))
+            if p.l<min(prices_l[j-n:j]) and p.l<min(prices_l[j+1:i+1]):
+                lows.append((p.t,p.l))
+        trend=0
+        if len(highs)>=2 and len(lows)>=2:
+            dh=highs[-1][1]-highs[-2][1]
+            dl=lows[-1][1]-lows[-2][1]
+            trend=1 if dh>0 and dl>0 else -1 if dh<0 and dl<0 else 0
+        if not direction and trend and trend!=blocked:
+            direction=trend
+            protected=lows[-1] if trend==1 else highs[-1]
+            origin=highs[-1] if trend==1 else lows[-1]
+        elif direction and trend==direction:
+            candidate=lows[-1] if direction==1 else highs[-1]
+            if (candidate[0]>protected[0] and
+                    direction*(candidate[1]-protected[1])>0):
+                protected=candidate
+                origin=highs[-1] if direction==1 else lows[-1]
+        if not direction:
+            continue
+        side=-direction
+        if side*(b.c-protected[1])<=0:
+            continue
+        wick=b.h if side==1 else b.l
+        if side*(wick-origin[1])<=0:
+            continue
+        events.append(dict(time=b.t+sec,side=side,origin=origin[1],wick=wick,
+                           broken=protected[1],protected_time=protected[0],
+                           structure='external',
+                           kind='MSS' if abs(b.c-b.o)>.6*(b.h-b.l) else 'CHoCH'))
+        blocked,direction=direction,0
+        protected=origin=None
+    return events
+
 def gaps(bars,side):
     out={}
     for i in range(2,len(bars)):
@@ -150,6 +200,8 @@ def scan(data,frame,cfg,now):
     scores=reference_scores(big,body=True,frame=frame) if minimum else {}
     bars=[x for x in data[small] if x.t+sec<=now]
     changes,small_history=structure(bars,sec)
+    if frame in ('4h','1d') and cfg.get('external_structure'):
+        changes=external_structure(bars,sec)
     histories={k:small_history if k==small else structure(
         [x for x in v if x.t+TF[k]<=now],TF[k])[1] for k,v in data.items() if k!='3m'}
     stamps=[x.t for x in data[small]]

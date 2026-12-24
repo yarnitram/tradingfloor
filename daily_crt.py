@@ -17,7 +17,8 @@ def analyze(data,now,since=0):
         return dict(error='Daily history warming up',active=[]),[],[]
     scores=reference_scores(daily,body=True,frame='1d')
     signals=[s for s in scan({'1d':daily,'1h':data.get('1h',[]),
-                              '15m':data['15m']},'1d',CONFIG,now)
+                              '15m':data['15m']},'1d',
+                             dict(CONFIG,external_structure=True),now)
              if fresh_start.eligible(s,since)]
     active=[]
     for s in signals:
