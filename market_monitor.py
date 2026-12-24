@@ -34,7 +34,8 @@ from ticker_stream import Tickers
 ROOT = Path(__file__).resolve().parent
 STATE = Path('data/market-v2')
 CACHE = STATE/'candles'
-CONFIG = json.loads((ROOT/'settings.json').read_text())['strategies'][0]
+CONFIG = dict(json.loads((ROOT/'settings.json').read_text())['strategies'][0],
+              external_structure=True)
 TICKERS = Tickers()
 LOCK = threading.Lock()
 BOOK = {}
@@ -153,7 +154,7 @@ def snapshot(now):
 
 
 def chart_data(path):
-    match = re.fullmatch(r'/bars/([A-Za-z0-9]{1,48}_USDT)/(1d|4h|1h|30m|15m|5m)', path)
+    match = re.fullmatch(r'/bars/([A-Za-z0-9]{1,48}_USDT)/(1d|4h|1h|30m|15m|5m|3m)', path)
     if not match:
         return None
     symbol, frame = match.groups()
@@ -224,6 +225,7 @@ class View(BaseHTTPRequestHandler):
                           completed=HEALTH.get('completed'),failures=HEALTH.get('failures'),
                           scanned=HEALTH.get('done'),scan_pairs=HEALTH.get('ltf_scanned'),
                           matches=HEALTH.get('ltf_matches',{}),
+                          available=HEALTH.get('ltf_available',{}),
                           discord=HEALTH.get('ltf_discord',False))
             body=json.dumps(page,allow_nan=False,separators=(',',':')).encode()
             mime='application/json'
@@ -371,8 +373,10 @@ def serve():
     sweep_cohort=journal.initialize(db,{'engine':'bos_choch','version':2,
                                          'frames':sweep_choch.FRAMES,'reward':2.85},int(time.time()))
     ltf_cohort=journal.initialize(db,{'engine':'ltf_bos_choch','version':1,
-                                       'frames':ltf_dark.FRAMES,'break':'body-close',
+                                       'frames':ltf_dark.JOURNAL_FRAMES,'break':'body-close',
                                        'reward':2.85},int(time.time()))
+    ltf_three_since=journal.initialize(db,{'engine':'ltf_3m_activation','version':1},
+                                       int(time.time()),frame='3m')[1]
     body_atr.rescore(db,cohort[0],CACHE)
     routes=routing.routes(cohort[0])
     dark_routes={key:value for key,value in routing.routes(sweep_cohort[0]).items()
@@ -441,6 +445,7 @@ def serve():
         events=[]
         sweep_matches={frame:0 for frame in sweep_choch.FRAMES}
         ltf_matches={frame:0 for frame in ltf_dark.FRAMES}
+        ltf_available={frame:0 for frame in ltf_dark.FRAMES}
         with ThreadPoolExecutor(max_workers=6) as pool:
             futures={pool.submit(examine,s,since,daily_since):s for s in order}
             for i,f in enumerate(as_completed(futures),1):
@@ -453,10 +458,13 @@ def serve():
                 sweep_bars=row.pop('_sweep_bars',{})
                 ltf_candidates=row.pop('_ltf_candidates',[])
                 ltf_bars=row.pop('_ltf_bars',{})
+                ltf_candidates=ltf_dark.forward(ltf_candidates,ltf_three_since)
                 for candidate in sweep_candidates:
                     sweep_matches[candidate['frame']]+=1
                 for candidate in ltf_candidates:
                     ltf_matches[candidate['frame']]+=1
+                for frame in ltf_dark.FRAMES:
+                    ltf_available[frame]+=bool(ltf_bars.get(frame))
                 if bars:
                     changes=journal.record(db,cohort,sym,candidates,bars,row['asof'])
                     daily_changes=journal.record(db,daily_cohort,sym,daily_candidates,bars,row['asof'])
@@ -514,6 +522,7 @@ def serve():
                           sweep_matches=sweep_matches,sweep_scanned=len(pairs)-failures,
                           ltf_journal=ltf_stats,ltf_frames=ltf_frames,
                           ltf_matches=ltf_matches,ltf_scanned=len(pairs)-failures,
+                          ltf_available=ltf_available,
                           timing=timing,cpu_seconds=cpu,
                           completed=finished,seconds=finished-started,failures=failures,
                           daily_unavailable=daily_unavailable)

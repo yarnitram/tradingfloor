@@ -72,6 +72,47 @@ class SweepChoch(unittest.TestCase):
         self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]['signal']['break_type'],'body-close')
 
+    def test_choch_uses_protected_external_low_not_later_internal_low(self):
+        step=TF['1h']
+        bars=[]
+        for i in range(50):
+            high,low=105,95
+            if i==6: high=110
+            if i==9: low=80
+            if i==18: high=120
+            if i==25: low=90       # Protected external HL
+            if i==37: low=94       # Smaller internal swing
+            if i==45: high=121
+            if i==46: low=93       # Internal low swept; external HL holds
+            bars.append(Bar(i*step,100,high,low,100))
+        self.assertEqual(sweep.scan_frame([], '1h',47*step,bars),[])
+        bars[46]=Bar(46*step,100,105,89,100)
+        rows=sweep.scan_frame([], '1h',47*step,bars)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['signal']['broken'],90)
+        self.assertEqual(rows[0]['signal']['broken_time'],25*step)
+        self.assertEqual(rows[0]['signal']['structure_rule'],'external-protected')
+
+    def test_choch_uses_protected_external_high_for_long(self):
+        step=TF['1h']
+        bars=[]
+        for i in range(50):
+            high,low=105,95
+            if i==6: low=90
+            if i==9: high=120
+            if i==18: low=80
+            if i==25: high=110      # Protected external LH
+            if i==37: high=106      # Smaller internal swing
+            if i==45: low=79
+            if i==46: high=107      # Internal high swept; external LH holds
+            bars.append(Bar(i*step,100,high,low,100))
+        self.assertEqual(sweep.scan_frame([], '1h',47*step,bars),[])
+        bars[46]=Bar(46*step,100,111,95,100)
+        rows=sweep.scan_frame([], '1h',47*step,bars)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['signal']['broken'],110)
+        self.assertEqual(rows[0]['signal']['broken_time'],25*step)
+
     def test_flat_structure_is_not_called_an_uptrend_reversal(self):
         bars=self.fixture()
         bars[9]=Bar(9*3600,100,105,92,100)  # Latest low 90 is lower, not HL.

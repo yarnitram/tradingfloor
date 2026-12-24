@@ -10,7 +10,7 @@ class Bar(NamedTuple):
     l:float
     c:float
 
-TF={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'1d':86400,'1w':604800}
+TF={'1m':60,'3m':180,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'1d':86400,'1w':604800}
 PROFILES={'1h':('5m','1m'),'4h':('15m','5m'),'1d':('1h','15m'),'1w':('4h','1h')}
 
 def structure(bars,sec,n=5):
@@ -151,7 +151,7 @@ def scan(data,frame,cfg,now):
     bars=[x for x in data[small] if x.t+sec<=now]
     changes,small_history=structure(bars,sec)
     histories={k:small_history if k==small else structure(
-        [x for x in v if x.t+TF[k]<=now],TF[k])[1] for k,v in data.items()}
+        [x for x in v if x.t+TF[k]<=now],TF[k])[1] for k,v in data.items() if k!='3m'}
     stamps=[x.t for x in data[small]]
     higher={x.t:x for x in big}
     results=[]

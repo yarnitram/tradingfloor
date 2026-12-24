@@ -61,6 +61,16 @@ def plan(point_a,broken,side,tick):
     return dict(entry=float(entry),sl=float(stop),tp=float(target))
 
 
+def protected_swing(opposites, side, after, before=None):
+    """The outermost opposite swing in one external structure leg."""
+    leg=[pivot for pivot in opposites if pivot[0]>after and
+         (before is None or pivot[0]<before)]
+    if not leg:
+        return None
+    return (min(leg,key=lambda pivot:(pivot[1],pivot[0])) if side==-1 else
+            max(leg,key=lambda pivot:(pivot[1],-pivot[0])))
+
+
 def scan_frame(five,frame,now,higher=None,break_mode='wick-or-close'):
     step=TF[frame]
     context=[b for b in higher if b.t+step<=now] if higher is not None else closed_higher(
@@ -68,6 +78,7 @@ def scan_frame(five,frame,now,higher=None,break_mode='wick-or-close'):
     pivots=swings(context,step)
     latest={1:None,-1:None}
     previous={1:None,-1:None}
+    visible={1:[],-1:[]}
     active={1:None,-1:None}
     used=set()
     output=[]
@@ -78,25 +89,30 @@ def scan_frame(five,frame,now,higher=None,break_mode='wick-or-close'):
             _,side,stamp,level=pivots[cursor]
             previous[side]=latest[side]
             latest[side]=(stamp,level)
+            visible[side].append((stamp,level))
             cursor+=1
         for side in (1,-1):
             candidate=active[side]
             if candidate is None:
                 bos=latest[side]
-                choch=latest[-side]
                 prior_bos=previous[side]
-                prior_choch=previous[-side]
-                trend=(bos is not None and choch is not None and
-                       prior_bos is not None and prior_choch is not None and
-                       (bos[1]>prior_bos[1] and choch[1]>prior_choch[1] if side==-1
-                        else bos[1]<prior_bos[1] and choch[1]<prior_choch[1]))
-                if not trend or bos[0]>=choch[0]:
+                if bos is None or prior_bos is None or not (
+                    bos[1]>prior_bos[1] if side==-1 else bos[1]<prior_bos[1]):
                     continue
-                key=(side,bos[0],choch[0])
                 crossed=((bar.c>bos[1] if side==-1 else bar.c<bos[1])
                          if break_mode=='body-close' else
                          (bar.h>bos[1] if side==-1 else bar.l<bos[1]))
-                if not crossed or key in used:
+                if not crossed:
+                    continue
+                choch=protected_swing(visible[-side],side,bos[0])
+                prior_choch=protected_swing(visible[-side],side,prior_bos[0],bos[0])
+                trend=(choch is not None and prior_choch is not None and
+                       (choch[1]>prior_choch[1] if side==-1
+                        else choch[1]<prior_choch[1]))
+                if not trend:
+                    continue
+                key=(side,bos[0],choch[0])
+                if key in used:
                     continue
                 used.add(key)
                 # A BOS and opposite CHoCH in one candle have unknown order.
@@ -140,7 +156,8 @@ def scan_frame(five,frame,now,higher=None,break_mode='wick-or-close'):
                                            old=candidate['bos'][1],old_time=candidate['bos'][0],
                                            broken=broken,broken_time=candidate['choch'][0],
                                            choch_time=bar.t,
-                                           break_type=break_mode),
+                                           break_type=break_mode,
+                                           structure_rule='external-protected'),
                                status='Ready',updated=ready))
     return output
 

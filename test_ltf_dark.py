@@ -25,7 +25,7 @@ def body_fixture(frame):
 
 class LtfDark(unittest.TestCase):
     def test_5m_and_15m_use_closed_body_breaks(self):
-        for frame in ('5m','15m'):
+        for frame in ('3m','5m','15m'):
             with self.subTest(frame=frame):
                 step=TF[frame]
                 bars=body_fixture(frame)
@@ -50,6 +50,12 @@ class LtfDark(unittest.TestCase):
         self.assertEqual(len(rows),1)
         fifteen.pop(28*2+1)
         self.assertNotIn(28*1800,[b.t for b in ltf_dark.sources(data,30*1800)['30m']])
+
+    def test_three_minute_activation_keeps_old_frames_and_rejects_backfill(self):
+        self.assertEqual(ltf_dark.JOURNAL_FRAMES,('5m','15m','30m'))
+        rows=[dict(frame='3m',ready=100),dict(frame='3m',ready=200),
+              dict(frame='5m',ready=100)]
+        self.assertEqual(ltf_dark.forward(rows,200),rows[1:])
 
     def test_ltf_page_and_journal_are_separate(self):
         db=sqlite3.connect(':memory:')
@@ -82,7 +88,7 @@ class LtfDark(unittest.TestCase):
                         page=json.load(response)
                 self.assertIn('LTF Dark System',html)
                 self.assertIn('window.DARK_LTF=true',html)
-                self.assertIn('3m is planned',html)
+                self.assertIn('3m candles combine complete 1m',html)
                 self.assertEqual(page['count'],1)
                 self.assertEqual(page['rows'][0]['frame'],'5m')
             finally:

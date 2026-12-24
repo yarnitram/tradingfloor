@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 from feeds import validate, MEXC, MEXC_HOSTS
 from engine import TF, Bar
+from sweep_choch import closed_higher
 
 
 class Pacer:
@@ -121,14 +122,40 @@ def roll(recent, small, tf, now, source_step=300):
     return merge(recent,folded,tf,now)
 
 
+def three_minute(symbol,recent,now):
+    """One bounded 1m request, retaining only complete aligned 3m candles."""
+    boundary=now//TF['3m']*TF['3m']
+    start=max(boundary-1998*TF['1m'],recent[-1].t if recent else 0)
+    minute=[b for b in fetch(symbol,'1m',start,now) if b.t+TF['1m']<=now]
+    folded=closed_higher(minute,'3m',TF['1m'])
+    if not folded:
+        raise ValueError('No complete 3m candle')
+    try:
+        return merge(recent,folded,'3m',now)
+    except ValueError as exc:
+        if recent and 'Missing candles' in str(exc):
+            minute=[b for b in fetch(symbol,'1m',boundary-1998*TF['1m'],now)
+                    if b.t+TF['1m']<=now]
+            return merge([],closed_higher(minute,'3m',TF['1m']),'3m',now)
+        raise
+
+
 def update(root,symbol):
     path = root/(symbol+'.z')
     old = load(path)
     data = {}
-    for tf in ('5m','15m','1h','4h','1d'):
+    for tf in ('5m','3m','15m','1h','4h','1d'):
         now = int(time.time())
         sec = TF[tf]
         recent = old.get(tf,[])
+        if tf=='3m':
+            try:
+                data[tf]=three_minute(symbol,recent,now)
+            except Exception as exc:
+                data[tf]=recent
+                logging.warning('Optional 3m history unavailable for %s (%s)',
+                                symbol,type(exc).__name__)
+            continue
         boundary = now//sec*sec
         if tf!='5m':
             source='15m' if tf=='1d' else '5m'
