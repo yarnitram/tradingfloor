@@ -34,8 +34,7 @@ from ticker_stream import Tickers
 ROOT = Path(__file__).resolve().parent
 STATE = Path('data/market-v2')
 CACHE = STATE/'candles'
-CONFIG = dict(json.loads((ROOT/'settings.json').read_text())['strategies'][0],
-              external_structure=True)
+CONFIG = json.loads((ROOT/'settings.json').read_text())['strategies'][0]
 TICKERS = Tickers()
 LOCK = threading.Lock()
 BOOK = {}
