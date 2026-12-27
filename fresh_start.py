@@ -1,4 +1,21 @@
 """A persistent UTC boundary for explicitly reset paper journals."""
+import os
+import time
+
+
+def activation(folder, name):
+    """Persist the first start of a changed rule, without moving it on restart."""
+    if not name.isidentifier():
+        raise ValueError('Invalid activation name')
+    marker = folder / f'new_since_{name}'
+    if not marker.exists():
+        temporary = folder / f'.new_since_{name}.{os.getpid()}.tmp'
+        temporary.write_text(str(int(time.time())), encoding='ascii')
+        os.replace(temporary, marker)
+    value = int(marker.read_text(encoding='ascii').strip())
+    if value <= 0:
+        raise ValueError('Invalid activation time')
+    return value
 
 
 def cutoff(folder, frame=None):

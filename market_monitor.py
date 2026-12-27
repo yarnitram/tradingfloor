@@ -364,8 +364,9 @@ def serve():
     logging.getLogger("tfmarket.charts").setLevel(logging.INFO)
     CACHE.mkdir(parents=True,exist_ok=True)
     listing=STATE/'universe.json'
-    since=fresh_start.cutoff(STATE,'4h')
-    daily_since=fresh_start.cutoff(STATE,'1d')
+    pivot3_since=fresh_start.activation(STATE,'pivot3')
+    since=max(fresh_start.cutoff(STATE,'4h'),pivot3_since)
+    daily_since=max(fresh_start.cutoff(STATE,'1d'),pivot3_since)
     db=sqlite3.connect(STATE/'signals.db',timeout=25)
     db.execute('CREATE TABLE IF NOT EXISTS latest(symbol TEXT PRIMARY KEY, body TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
@@ -459,7 +460,9 @@ def serve():
                 sweep_bars=row.pop('_sweep_bars',{})
                 ltf_candidates=row.pop('_ltf_candidates',[])
                 ltf_bars=row.pop('_ltf_bars',{})
-                ltf_candidates=ltf_dark.forward(ltf_candidates,ltf_three_since)
+                sweep_candidates=[s for s in sweep_candidates if s['ready']>=pivot3_since]
+                ltf_candidates=ltf_dark.forward(ltf_candidates,max(ltf_three_since,pivot3_since))
+                ltf_candidates=[s for s in ltf_candidates if s['ready']>=pivot3_since]
                 for candidate in sweep_candidates:
                     sweep_matches[candidate['frame']]+=1
                 for candidate in ltf_candidates:

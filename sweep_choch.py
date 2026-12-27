@@ -1,14 +1,14 @@
 """Paper-only BOS, opposite-swing CHoCH and 0.382 retracement strategy.
 
 Each setup uses closed candles from its own timeframe. A swing becomes visible
-only after five candles to its right have closed. No order or alert APIs.
+only after three candles to its right have closed. No order or alert APIs.
 """
 from decimal import Decimal
 
 from engine import Bar, TF
 
 FRAMES=('1h','2h','4h')
-WIDTH=5
+WIDTH=3
 WAIT=24*3600
 FIB=Decimal('0.382')
 REWARD=Decimal('2.85')

@@ -10,6 +10,15 @@ from market_monitor import analyze
 
 
 class Reset(unittest.TestCase):
+    def test_rule_activation_survives_restart(self):
+        with tempfile.TemporaryDirectory() as root:
+            p=Path(root)
+            with patch('fresh_start.time.time',return_value=1234):
+                self.assertEqual(fresh_start.activation(p,'pivot3'),1234)
+            with patch('fresh_start.time.time',return_value=5678):
+                self.assertEqual(fresh_start.activation(p,'pivot3'),1234)
+            self.assertEqual(fresh_start.cutoff(p,'pivot3'),1234)
+
     def test_persistent(self):
         with tempfile.TemporaryDirectory() as root:
             p=Path(root)

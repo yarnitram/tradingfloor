@@ -7,6 +7,12 @@ import sweep_choch as sweep
 
 
 class SweepChoch(unittest.TestCase):
+    def test_pivot_waits_for_three_right_candles(self):
+        step=TF['1h']
+        bars=[Bar(i*step,100,120 if i==3 else 105,95,100) for i in range(7)]
+        self.assertEqual(sweep.swings(bars[:6],step),[])
+        self.assertIn((7*step,-1,3*step,120),sweep.swings(bars,step))
+
     def fixture(self, frame='1h', *, same_candle=False):
         step=TF[frame]
         bars=[]

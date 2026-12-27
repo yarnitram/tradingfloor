@@ -13,7 +13,7 @@ class Bar(NamedTuple):
 TF={'1m':60,'3m':180,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'1d':86400,'1w':604800}
 PROFILES={'1h':('5m','1m'),'4h':('15m','5m'),'1d':('1h','15m'),'1w':('4h','1h')}
 
-def structure(bars,sec,n=5):
+def structure(bars,sec,n=3):
     # Only make a pivot visible after all right-hand bars have closed.
     highs, lows, events, history = [],[],[],[]
     used=set()
@@ -54,10 +54,10 @@ def structure(bars,sec,n=5):
         history.append((end,{1:'Bullish',-1:'Bearish',0:'Neutral'}[bias]))
     return events,history
 
-def external_structure(bars,sec,n=5):
+def external_structure(bars,sec,n=3):
     """Closed-body reversals through a protected HH/HL or LH/LL swing.
 
-    A five-bar pivot is only known after its right-hand bars close. Smaller
+    A three-bar pivot is only known after its right-hand bars close. Smaller
     pivots inside the current external leg cannot replace its protected level.
     """
     highs,lows,events=[],[],[]
@@ -163,7 +163,7 @@ def atr_limit(cfg):
     return v
 
 
-def line_confluence(bars, snap, entry, side, width=2):
+def line_confluence(bars, snap, entry, side, width=3):
     """Confirmed swings on the 4H close line, visible at snap only."""
     closed=[b for b in bars if b.t+TF['4h']<=snap][-120:]
     result={'support':None,'resistance':None,'trendline':None}
