@@ -10,6 +10,53 @@ let data,results=[],symbol='',choice='',frame=setupFrame,chart=null,barsKey='',g
 let alerts=false,primed=false,seen=new Set(),lastPoll=0,hover=null,drag=null
 const valid=r=>r.sweep&&!r.error&&data.now-r.asof<600
 const options=['find','status','dir','kind','atr','sort']
+// Display guide only: confirmed 3/3 pivots promote external swings after a range break.
+// The CRT scanner remains the authority for setup and result decisions.
+function externalPath(bars){
+ const width=3,visible={high:[],low:[]},path=[]
+ let high=null,low=null,direction=0
+ const add=(point,label)=>path.push({time:point[0],price:point[1],label})
+ for(let i=0;i<bars.length;i++){
+  if(i>=width*2){
+   const j=i-width,b=bars[j]
+   if(bars.slice(j-width,j+width+1).every((x,k)=>k===width||b[2]>x[2]))visible.high.push([b[0],b[2]])
+   if(bars.slice(j-width,j+width+1).every((x,k)=>k===width||b[3]<x[3]))visible.low.push([b[0],b[3]])
+  }
+  if(!visible.high.length||!visible.low.length)continue
+  if(!high){high=visible.high.at(-1);low=visible.low.at(-1)}
+  const b=bars[i],up=b[2]>high[1],down=b[3]<low[1]
+  if(up&&down)continue
+  if(!direction){
+   if(!up&&!down)continue
+   direction=up?1:-1
+   if(up){low=visible.low.at(-1);high=[b[0],b[2]];add(low,'L');add(high,'H')}
+   else{high=visible.high.at(-1);low=[b[0],b[3]];add(high,'H');add(low,'L')}
+   continue
+  }
+  if(direction===1&&up){
+   const pullback=visible.low.filter(p=>p[0]>high[0]&&p[0]<b[0])
+    .sort((a,c)=>a[1]-c[1]||a[0]-c[0])[0]
+   if(pullback&&pullback[1]>low[1]&&b[3]>=pullback[1]){
+    low=pullback;add(low,'HL');high=[b[0],b[2]];add(high,'HH')
+   }else if(b[2]>high[1]){high=[b[0],b[2]];path[path.length-1]={time:high[0],price:high[1],label:path.at(-1).label}}
+   continue
+  }
+  if(direction===-1&&down){
+   const pullback=visible.high.filter(p=>p[0]>low[0]&&p[0]<b[0])
+    .sort((a,c)=>c[1]-a[1]||a[0]-c[0])[0]
+   if(pullback&&pullback[1]<high[1]&&b[2]<=pullback[1]){
+    high=pullback;add(high,'LH');low=[b[0],b[3]];add(low,'LL')
+   }else if(b[3]<low[1]){low=[b[0],b[3]];path[path.length-1]={time:low[0],price:low[1],label:path.at(-1).label}}
+   continue
+  }
+  if(direction===1&&down&&b[2]<=high[1]){
+   add([b[0],b[3]],'LL');direction=-1;low=[b[0],b[3]]
+  }else if(direction===-1&&up&&b[3]>=low[1]){
+   add([b[0],b[2]],'HH');direction=1;high=[b[0],b[2]]
+  }
+ }
+ return path
+}
 function rank(r,s){
  const stage=s?.status||r.sweep||'Unavailable'
  const near=s?.status==='Ready'&&r.price&&data.now-r.tick<60?Math.abs(s.levels.entry/r.price-1):Infinity
@@ -134,6 +181,7 @@ async function loadChart(r,changed){
   if(ticket!==generation)return
   const follow=previous&&viewEnd===previous.bars.length
   chart=next
+  chart.structurePath=frame===setupFrame?externalPath(chart.bars):[]
   if(changed||!previous||previous.symbol!==r.symbol||previous.frame!==frame)position()
   else if(follow)viewEnd=chart.bars.length
   else viewEnd=Math.max(span,Math.min(chart.bars.length,viewEnd-Math.round((chart.bars[0][0]-previous.bars[0][0])/chart.seconds)))
@@ -142,7 +190,7 @@ async function loadChart(r,changed){
 }
 function position(){
  if(!chart)return
- span=Math.min(chart.bars.length,innerWidth<620?32:54)
+ span=Math.min(chart.bars.length,innerWidth<620?72:140)
  const s=selection().s
  const t=s&&(frame===setupFrame?s.start:s.ready||s.start+setupStep)
  const i=t?chart.bars.findIndex(x=>x[0]+chart.seconds>t):-1
@@ -195,6 +243,20 @@ function paint(){
   ctx.fillStyle=color
   const cw=Math.max(2,Math.min(11,dx*.67))
   ctx.fillRect(x(i)-cw/2,y(Math.max(o,c)),cw,Math.max(2,Math.abs(y(o)-y(c))))
+ }
+ if(frame===setupFrame){
+  const shown=(chart.structurePath||[]).filter(p=>p.time>=bars[0][0]&&p.time<=bars.at(-1)[0])
+  if(shown.length){
+   ctx.strokeStyle='#3186ff';ctx.lineWidth=2;ctx.setLineDash([]);ctx.beginPath()
+   shown.forEach((p,i)=>{const index=bars.findIndex(b=>b[0]===p.time);if(index<0)return
+    if(i)ctx.lineTo(x(index),y(p.price));else ctx.moveTo(x(index),y(p.price))})
+   ctx.stroke();ctx.font='bold 10px system-ui';ctx.textAlign='center'
+   for(const p of shown){const index=bars.findIndex(b=>b[0]===p.time);if(index<0)continue
+    const xx=x(index),yy=y(p.price),high=['H','HH','LH'].includes(p.label)
+    ctx.fillStyle=high?'#f9c45e':'#67ddc4';ctx.beginPath();ctx.arc(xx,yy,3,0,Math.PI*2);ctx.fill()
+    ctx.fillText(p.label,xx,Math.max(top+12,Math.min(bottom-7,yy+(high?-8:15))))}
+   ctx.textAlign='start'
+  }
  }
  if(s&&frame===setupFrame){
   for(const [label,time] of [['C1',s.start-setupStep],['C2',s.start],['C3',s.start+setupStep]]){
