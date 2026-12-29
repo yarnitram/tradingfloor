@@ -181,7 +181,8 @@ async function loadChart(r,changed){
   if(ticket!==generation)return
   const follow=previous&&viewEnd===previous.bars.length
   chart=next
-  chart.structurePath=frame===setupFrame?externalPath(chart.bars):[]
+  chart.structurePath=frame===setupFrame?
+   externalPath(chart.bars.filter(b=>b[0]+chart.seconds<=data.now)):[]
   if(changed||!previous||previous.symbol!==r.symbol||previous.frame!==frame)position()
   else if(follow)viewEnd=chart.bars.length
   else viewEnd=Math.max(span,Math.min(chart.bars.length,viewEnd-Math.round((chart.bars[0][0]-previous.bars[0][0])/chart.seconds)))
