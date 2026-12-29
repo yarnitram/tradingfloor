@@ -21,32 +21,6 @@ function chartBars(source,frame){
  }
  return pairs.filter(b=>b[0]+step<=now)
 }
-function structureSwings(bars){
- const width=5,pivots=[]
- for(let i=width;i<bars.length-width;i++){
-  const window=bars.slice(i-width,i+width+1),bar=bars[i]
-  const high=window.every((b,j)=>j===width||bar[2]>b[2])
-  const low=window.every((b,j)=>j===width||bar[3]<b[3])
-  if(high&&low)continue // Intracandle order is unknown; avoid a vertical path segment.
-  if(high)pivots.push({index:i,side:'high',price:bar[2]})
-  if(low)pivots.push({index:i,side:'low',price:bar[3]})
- }
- const path=[]
- for(const pivot of pivots){
-  const last=path.at(-1)
-  if(last?.side===pivot.side){
-   if((pivot.side==='high'&&pivot.price>last.price)||(pivot.side==='low'&&pivot.price<last.price))path[path.length-1]=pivot
-  }else path.push(pivot)
- }
- let high=null,low=null
- return path.map(pivot=>{
-  const previous=pivot.side==='high'?high:low
-  pivot.label=previous==null||pivot.price===previous?(pivot.side==='high'?'H':'L'):
-   pivot.side==='high'?(pivot.price>previous?'HH':'LH'):(pivot.price>previous?'HL':'LL')
-  if(pivot.side==='high')high=pivot.price;else low=pivot.price
-  return pivot
- })
-}
 let listed=[]
 let listedCount=0
 let searchSequence=0
@@ -89,7 +63,7 @@ function drawTrades(entries,total){
   row.addEventListener('click',()=>selectSetup(t))
   row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSetup(t)}})
   for(const value of [date(t.updated),t.symbol,t.frame?.toUpperCase()||'—',t.side===1?'Long':'Short',t.status,
-    number(s.point_a),number(s.old),number(s.broken),number(v.entry),number(v.sl),number(v.tp),t.R==null?'—':number(t.R)+'R'])
+    number(s.point_a),number(s.broken),number(s.idm??s.old),number(v.entry),number(v.sl),number(v.tp),t.R==null?'—':number(t.R)+'R'])
     cell(row,value,value===t.status&&t.status==='TP'?'up':value===t.status&&t.status==='SL'?'down':'')
   list.append(row)
  }
@@ -119,7 +93,7 @@ async function selectSetup(trade){
  selected=trade
  $('setupPanel').hidden=false
  $('setupTitle').textContent=trade.symbol+' · '+trade.frame.toUpperCase()+' · '+(trade.side===1?'Long':'Short')+' · '+trade.status
- $('setupMeta').textContent='Point A '+number(trade.signal?.point_a)+' · BOS/IDM '+number(trade.signal?.old)+' · CHoCH '+number(trade.signal?.broken)+' · Entry '+number(trade.levels.entry)+' · SL '+number(trade.levels.sl)+' · TP '+number(trade.levels.tp)
+ $('setupMeta').textContent='A '+number(trade.signal?.point_a)+' · B '+number(trade.signal?.broken)+' · prior BOS → IDM '+number(trade.signal?.idm??trade.signal?.old)+' · Entry '+number(trade.levels.entry)+' · SL '+number(trade.levels.sl)+' · TP '+number(trade.levels.tp)
  drawTrades(listed,listedCount)
  try{
   const key=trade.symbol+':'+trade.frame,sourceFrame=trade.frame==='2h'?'1h':trade.frame
@@ -161,8 +135,8 @@ function drawChart(trade,all){
  const signal=trade.signal||{},lv=trade.levels||{}
  const reference=Number.isFinite(signal.point_a)&&Number.isFinite(signal.broken)?
   signal.broken+.618*(signal.point_a-signal.broken):null
- const levels=[['SL',lv.sl,'#ff817c'],['POINT A · 1',signal.point_a,'#dce9ff'],
-  ['BOS/IDM',signal.old,'#f9c45e'],['CHoCH · 0',signal.broken,'#f9c45e'],
+ const levels=[['SL',lv.sl,'#ff817c'],['A · POINT A · 1',signal.point_a,'#dce9ff'],
+  ['B · CHoCH · 0',signal.broken,'#f9c45e'],['prior BOS → IDM',signal.idm??signal.old,'#f9c45e'],
   ['0.618',reference,'#dce9ff'],['ENTRY · 0.382',lv.entry,'#4fe0bc'],
   ['TP',lv.tp,'#4fe0bc']].filter(item=>Number.isFinite(item[1]))
  const values=bars.flatMap(b=>[b[2],b[3]]).concat(levels.map(item=>item[1]))
@@ -185,7 +159,10 @@ function drawChart(trade,all){
    ctx.strokeStyle=outline;ctx.strokeRect(boxLeft,yy,right-boxLeft,hh)
   }
  }
- const visibleSwings=structureSwings(all).filter(p=>p.index>=from&&p.index<from+bars.length)
+ const visibleSwings=(signal.structure_path||[]).map(p=>({
+  index:all.findIndex(b=>b[0]===p.time),price:p.price,label:p.label,
+  side:p.label==='H'||p.label==='HH'||p.label==='LH'?'high':'low'
+ })).filter(p=>p.index>=from&&p.index<from+bars.length)
  if(visibleSwings.length){
   ctx.strokeStyle='#3186ff';ctx.lineWidth=2;ctx.setLineDash([])
   ctx.beginPath()
@@ -214,14 +191,14 @@ function drawChart(trade,all){
   }
  }
  const lineStart={
-  'POINT A · 1':signal.point_a_time??trade.start,
-  'BOS/IDM':signal.old_time??trade.start,
-  'CHoCH · 0':signal.broken_time??trade.start
+  'A · POINT A · 1':signal.point_a_time??trade.start,
+  'B · CHoCH · 0':signal.broken_time??trade.start,
+  'prior BOS → IDM':signal.idm_time??trade.start
  }
  for(const [name,value,color] of levels){
   const yy=y(value)
-  ctx.strokeStyle=color;ctx.lineWidth=name==='CHoCH · 0'||name==='BOS/IDM'?2:1.5
-  ctx.setLineDash(name==='CHoCH · 0'||name==='BOS/IDM'?[7,5]:[5,4])
+  ctx.strokeStyle=color;ctx.lineWidth=name==='B · CHoCH · 0'||name==='prior BOS → IDM'?2:1.5
+  ctx.setLineDash(name==='B · CHoCH · 0'||name==='prior BOS → IDM'?[7,5]:[5,4])
   ctx.beginPath();ctx.moveTo(lineStart[name]==null?boxLeft:x(indexAt(lineStart[name])),yy);ctx.lineTo(right,yy);ctx.stroke()
  }
  ctx.setLineDash([])

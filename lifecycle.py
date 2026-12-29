@@ -107,8 +107,12 @@ def line(t):
         is_ltf=t['strategy']=='ltf_dark_system'
         title='LTF Dark System' if is_ltf else 'Dark System'
         page='ltf' if is_ltf else 'sweep'
+        structure=(f"A {price(signal['point_a'])} at {start} · B {price(signal['broken'])} broken at {ready} PHT"
+                   f" · prior BOS {price(signal['idm'])} becomes IDM"
+                   if signal.get('structure_rule')=='external-range-v1' else
+                   f"Point A {price(signal['point_a'])} at {start} · BOS/IDM {price(signal['old'])} · CHoCH {price(signal['broken'])} at {ready} PHT")
         return (f"**{title} · {direction} {symbol} · {t['frame'].upper()}** · {t['status']}{result} · {stamp} PHT\n"
-                f"Point A {price(signal['point_a'])} at {start} · BOS/IDM {price(signal['old'])} · CHoCH {price(signal['broken'])} at {ready} PHT\n"
+                f"{structure}\n"
                 f"Entry {price(lv['entry'])} (limit) · SL {price(lv['sl'])} · TP {price(lv['tp'])} · R:R 1 : {rr:.2f}{fill}\n"
                 f"{note} · [Chart and paper journal](https://13.229.106.189/{page})")
     frame=timeframe(t)

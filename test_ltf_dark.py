@@ -18,6 +18,7 @@ from test_sweep_choch import SweepChoch
 def body_fixture(frame):
     bars=SweepChoch().fixture(frame)
     step=TF[frame]
+    bars[16]=Bar(16*step,100,120,95,120)
     bars[26]=Bar(26*step,100,121,95,121)
     bars[27]=Bar(27*step,100,105,89,89)
     return bars

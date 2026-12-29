@@ -38,7 +38,10 @@ class SweepChoch(unittest.TestCase):
                 trade=rows[0]
                 self.assertEqual((trade['side'],trade['ready'],trade['step']),(-1,28*step,step))
                 self.assertEqual((trade['signal']['old'],trade['signal']['broken'],
-                                  trade['signal']['point_a']),(120,90,121))
+                                  trade['signal']['point_a']),(121,90,121))
+                self.assertEqual(trade['signal']['idm'],120)
+                self.assertEqual([p['label'] for p in trade['signal']['structure_path']][-2:],
+                                 ['HL','HH'])
                 self.assertEqual(trade['levels']['entry'],102.0)
                 self.assertGreater(trade['levels']['sl'],121)
                 self.assertLess(trade['levels']['tp'],trade['levels']['entry'])
@@ -60,7 +63,8 @@ class SweepChoch(unittest.TestCase):
         trade=rows[0]
         self.assertEqual((trade['side'],trade['signal']['old'],
                           trade['signal']['broken'],trade['signal']['point_a']),
-                         (1,80,110,79))
+                         (1,79,110,79))
+        self.assertEqual(trade['signal']['idm'],80)
         self.assertLess(trade['levels']['sl'],79)
         self.assertGreater(trade['levels']['tp'],trade['levels']['entry'])
 
@@ -71,6 +75,7 @@ class SweepChoch(unittest.TestCase):
     def test_body_close_mode_rejects_wicks_at_bos_and_choch(self):
         bars=self.fixture()
         self.assertEqual(sweep.scan_frame([], '1h',28*3600,bars,break_mode='body-close'),[])
+        bars[16]=Bar(16*3600,100,120,95,120)
         bars[26]=Bar(26*3600,100,121,95,121)
         self.assertEqual(sweep.scan_frame([], '1h',28*3600,bars,break_mode='body-close'),[])
         bars[27]=Bar(27*3600,100,105,89,89)
@@ -97,7 +102,9 @@ class SweepChoch(unittest.TestCase):
         self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]['signal']['broken'],90)
         self.assertEqual(rows[0]['signal']['broken_time'],25*step)
-        self.assertEqual(rows[0]['signal']['structure_rule'],'external-protected')
+        self.assertEqual(rows[0]['signal']['structure_rule'],'external-range-v1')
+        self.assertEqual(rows[0]['signal']['idm'],120)
+        self.assertNotIn(37*step,[p['time'] for p in rows[0]['signal']['structure_path']])
 
     def test_choch_uses_protected_external_high_for_long(self):
         step=TF['1h']

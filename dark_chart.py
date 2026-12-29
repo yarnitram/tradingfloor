@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 from engine import TF, Bar
 from market_history import load
-from sweep_choch import closed_higher, swings
+from sweep_choch import closed_higher
 from signal_card import font, PHT, BG, PANEL, STROKE, WHITE, MUTED, GOLD, RED, GREEN, BLUE
 from lifecycle import price
 
@@ -48,9 +48,9 @@ def render(event, root=Path('data/market-v2/candles')):
     if not selected:
         raise ValueError('Setup candles have rolled out of cache')
     lv, signal = event['levels'], event['signal']
-    levels = [('POINT A / 1', signal['point_a'], WHITE),
-              ('BOS/IDM', signal['old'], GOLD),
-              ('CHoCH / 0', signal['broken'], GOLD),
+    levels = [('A / POINT A / 1', signal['point_a'], WHITE),
+              ('B / CHoCH / 0', signal['broken'], GOLD),
+              ('PRIOR BOS -> IDM', signal.get('idm', signal['old']), GOLD),
               ('0.618', signal['broken'] + .618 * (signal['point_a'] - signal['broken']), WHITE),
               ('ENTRY 0.382', lv['entry'], GREEN),
               ('STOP', lv['sl'], RED),
@@ -98,22 +98,15 @@ def render(event, root=Path('data/market-v2/candles')):
         draw.line((xx, y(bar.h), xx, y(bar.l)), fill=color, width=2)
         draw.rectangle((xx - candle_width / 2, y(max(bar.o, bar.c)),
                         xx + candle_width / 2, max(y(min(bar.o, bar.c)), y(max(bar.o, bar.c)) + 2)), fill=color)
-    path=[]
-    for reveal,side,stamp,value in swings(bars,step):
-        if reveal>event['updated'] or stamp not in visible:
-            continue
-        if path and path[-1][1]==side:
-            if (side==-1 and value>path[-1][2]) or (side==1 and value<path[-1][2]):
-                path[-1]=(visible[stamp],side,value)
-        else:
-            path.append((visible[stamp],side,value))
+    path=[(visible[p['time']],p['price']) for p in signal.get('structure_path',[])
+          if p['time'] in visible]
     if len(path)>1:
-        draw.line([(x(i),y(value)) for i,_,value in path],fill=BLUE,width=3)
-    for i,side,value in path:
+        draw.line([(x(i),y(value)) for i,value in path],fill=BLUE,width=3)
+    for i,value in path:
         draw.ellipse((x(i)-4,y(value)-4,x(i)+4,y(value)+4),fill=BLUE)
     a_index=visible.get(signal.get('point_a_time',start)//step*step)
     if a_index is not None and c_index is not None:
-        anchor=next(((i,value) for i,_,value in reversed(path) if i<a_index),None)
+        anchor=next(((i,value) for i,value in reversed(path) if i<a_index),None)
         points=([(x(anchor[0]),y(anchor[1]))] if anchor else [])+[
             (x(a_index),y(signal['point_a'])),(x(c_index),y(signal['broken']))]
         draw.line(points,fill=BLUE,width=3)
@@ -129,8 +122,8 @@ def render(event, root=Path('data/market-v2/candles')):
         draw.text((right + 19, position + 7), price(value), font=font(16, True), fill=WHITE)
     draw.text((left, 580), datetime.fromtimestamp(selected[0].t, PHT).strftime('%d %b %H:%M'), font=font(15, False), fill=MUTED)
     draw.text((right, 580), datetime.fromtimestamp(selected[-1].t + step, PHT).strftime('%d %b %H:%M'), font=font(15, False), fill=MUTED, anchor='ra')
-    columns = [('POINT A', signal['point_a']), ('BOS/IDM', signal['old']),
-               ('CHoCH', signal['broken']), ('ENTRY', lv['entry']),
+    columns = [('A / POINT A', signal['point_a']), ('B / CHoCH', signal['broken']),
+               ('IDM', signal.get('idm', signal['old'])), ('ENTRY', lv['entry']),
                ('SL', lv['sl']), ('TP', lv['tp'])]
     for index, (label, value) in enumerate(columns):
         col, row = index % 3, index // 3

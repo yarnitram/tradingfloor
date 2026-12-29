@@ -12,9 +12,25 @@ from engine import Bar
 from io import BytesIO
 from unittest.mock import patch
 import paper_journal
+import sweep_choch
 
 
 class DarkChart(unittest.TestCase):
+    def test_external_range_card_and_message_use_idm(self):
+        from test_sweep_choch import SweepChoch
+        bars=SweepChoch().fixture('1h')
+        signal=sweep_choch.scan_frame([], '1h', 28*3600, bars)[0]
+        event=dict(signal,symbol='DEMO_USDT',strategy='dark_system')
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            (root/'DEMO_USDT.z').write_bytes(zlib.compress(json.dumps(
+                {'1h':bars}).encode()))
+            image=Image.open(BytesIO(dark_chart.render(event,root)))
+            self.assertEqual(image.size,(1080,850))
+        message=lifecycle.line(event)
+        self.assertIn('prior BOS 120',message)
+        self.assertIn('becomes IDM',message)
+
     def test_partial_candle_uses_only_contiguous_closed_5m_bars(self):
         bars=[Bar(14400,10,12,9,11),Bar(14700,11,13,10,12),
               Bar(15000,12,30,1,20)]

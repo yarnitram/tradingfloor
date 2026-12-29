@@ -372,11 +372,18 @@ def serve():
     db.execute('CREATE TABLE IF NOT EXISTS transitions(symbol TEXT, setup TEXT, status TEXT, seen INTEGER, body TEXT, PRIMARY KEY(symbol,setup,status))')
     cohort=journal.initialize(db,CONFIG,int(time.time()))
     daily_cohort=journal.initialize(db,daily_crt.CONFIG,int(time.time()),frame='1d')
-    sweep_cohort=journal.initialize(db,{'engine':'bos_choch','version':2,
+    legacy_sweep_cohort=journal.initialize(db,{'engine':'bos_choch','version':2,
                                          'frames':sweep_choch.FRAMES,'reward':2.85},int(time.time()))
-    ltf_cohort=journal.initialize(db,{'engine':'ltf_bos_choch','version':1,
+    sweep_cohort=journal.initialize(db,{'engine':'bos_choch','version':3,
+                                         'frames':sweep_choch.FRAMES,'reward':2.85,
+                                         'structure':'external-range-v1'},int(time.time()))
+    legacy_ltf_cohort=journal.initialize(db,{'engine':'ltf_bos_choch','version':1,
                                        'frames':ltf_dark.JOURNAL_FRAMES,'break':'body-close',
                                        'reward':2.85},int(time.time()))
+    ltf_cohort=journal.initialize(db,{'engine':'ltf_bos_choch','version':2,
+                                      'frames':ltf_dark.JOURNAL_FRAMES,'break':'body-close',
+                                      'reward':2.85,'structure':'external-range-v1'},
+                                  int(time.time()))
     ltf_three_since=journal.initialize(db,{'engine':'ltf_3m_activation','version':1},
                                        int(time.time()),frame='3m')[1]
     body_atr.rescore(db,cohort[0],CACHE)
@@ -385,11 +392,17 @@ def serve():
                  if key in (routing.DARK,routing.DARK_JOURNAL)}
     ltf_routes={key:value for key,value in routing.routes(ltf_cohort[0]).items()
                 if key==routing.LTF_DARK}
+    legacy_dark_routes={key:value for key,value in routing.routes(legacy_sweep_cohort[0]).items()
+                        if key in (routing.DARK,routing.DARK_JOURNAL)}
+    legacy_ltf_routes={key:value for key,value in routing.routes(legacy_ltf_cohort[0]).items()
+                       if key==routing.LTF_DARK}
     routes={key:value for key,value in routes.items()
             if key not in (routing.DARK,routing.DARK_JOURNAL,routing.LTF_DARK)}
     delivery='Waiting' if routes else 'Off'
     scope=routes.get(routing.DEFAULT,cohort[0]+'/disabled')
-    for bucket in set(routes.values())|set(dark_routes.values())|set(ltf_routes.values())|{scope}:
+    for bucket in (set(routes.values())|set(dark_routes.values())|
+                   set(ltf_routes.values())|set(legacy_dark_routes.values())|
+                   set(legacy_ltf_routes.values())|{scope}):
         init_delivery(db,bucket)
     with LOCK:
         HEALTH.update(since=since,daily_since=daily_since,timing=history(db),journal=journal.report(db,cohort,int(time.time())),
@@ -409,6 +422,14 @@ def serve():
     ltf_alerts=Alerts(delivery_status,path=STATE/'signals.db',routes=ltf_routes) if ltf_routes else None
     if ltf_alerts:
         threading.Thread(target=ltf_alerts.run,daemon=True).start()
+    legacy_dark_alerts=(Alerts(delivery_status,path=STATE/'signals.db',routes=legacy_dark_routes)
+                        if legacy_dark_routes else None)
+    if legacy_dark_alerts:
+        threading.Thread(target=legacy_dark_alerts.run,daemon=True).start()
+    legacy_ltf_alerts=(Alerts(delivery_status,path=STATE/'signals.db',routes=legacy_ltf_routes)
+                       if legacy_ltf_routes else None)
+    if legacy_ltf_alerts:
+        threading.Thread(target=legacy_ltf_alerts.run,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',8789),View)
     server.cohort,server.scope,server.sweep_cohort,server.daily_cohort,server.ltf_cohort=(
         cohort[0],routes or scope,sweep_cohort[0],daily_cohort[0],ltf_cohort[0])
@@ -474,12 +495,22 @@ def serve():
                     daily_changes=journal.record(db,daily_cohort,sym,daily_candidates,bars,row['asof'])
                     dark_changes=journal.record(db,sweep_cohort,sym,sweep_candidates,sweep_bars,row['asof'])
                     ltf_changes=journal.record(db,ltf_cohort,sym,ltf_candidates,ltf_bars,row['asof'])
+                    legacy_dark_changes=journal.record(
+                        db,legacy_sweep_cohort,sym,[],sweep_bars,row['asof'])
+                    legacy_ltf_changes=journal.record(
+                        db,legacy_ltf_cohort,sym,[],ltf_bars,row['asof'])
                     if dark_alerts and dark_changes:
                         dark_alerts.dropped+=dark_alerts.enqueue(
                             db,(dict(t,strategy='dark_system') for t in dark_changes))
                     if ltf_alerts and ltf_changes:
                         ltf_alerts.dropped+=ltf_alerts.enqueue(
                             db,(dict(t,strategy='ltf_dark_system') for t in ltf_changes))
+                    if legacy_dark_alerts and legacy_dark_changes:
+                        legacy_dark_alerts.dropped+=legacy_dark_alerts.enqueue(
+                            db,(dict(t,strategy='dark_system') for t in legacy_dark_changes))
+                    if legacy_ltf_alerts and legacy_ltf_changes:
+                        legacy_ltf_alerts.dropped+=legacy_ltf_alerts.enqueue(
+                            db,(dict(t,strategy='ltf_dark_system') for t in legacy_ltf_changes))
                     pending=[t for t in pending if (t['status'] if t['status'] in
                              ('Confirmed',*routing.WATCH_STAGES) else routing.RESULTS) in routes]
                     events.extend(routing.events(db,cohort[0],sym,pending,changes))
@@ -496,7 +527,9 @@ def serve():
                     db.execute('INSERT OR IGNORE INTO transitions VALUES (?,?,?,?,?)',
                                (sym,sig['id'],sig['status'],row['asof'],json.dumps(sig)))
                 if (events or (dark_alerts and bars and dark_changes) or
-                        (ltf_alerts and bars and ltf_changes) or i%5==0):
+                        (ltf_alerts and bars and ltf_changes) or
+                        (legacy_dark_alerts and bars and legacy_dark_changes) or
+                        (legacy_ltf_alerts and bars and legacy_ltf_changes) or i%5==0):
                     if alerts and events:
                         alerts.dropped+=alerts.enqueue(db,events)
                     db.commit()
@@ -509,6 +542,10 @@ def serve():
                         dark_alerts.wake.set()
                     if ltf_alerts and bars and ltf_changes:
                         ltf_alerts.wake.set()
+                    if legacy_dark_alerts and bars and legacy_dark_changes:
+                        legacy_dark_alerts.wake.set()
+                    if legacy_ltf_alerts and bars and legacy_ltf_changes:
+                        legacy_ltf_alerts.wake.set()
                     events.clear()
         db.commit()
         stats=journal.report(db,cohort,int(time.time()))

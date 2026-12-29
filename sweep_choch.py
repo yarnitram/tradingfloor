@@ -61,104 +61,128 @@ def plan(point_a,broken,side,tick):
     return dict(entry=float(entry),sl=float(stop),tp=float(target))
 
 
-def protected_swing(opposites, side, after, before=None):
-    """The outermost opposite swing in one external structure leg."""
-    leg=[pivot for pivot in opposites if pivot[0]>after and
-         (before is None or pivot[0]<before)]
-    if not leg:
-        return None
-    return (min(leg,key=lambda pivot:(pivot[1],pivot[0])) if side==-1 else
-            max(leg,key=lambda pivot:(pivot[1],-pivot[0])))
-
-
 def scan_frame(five,frame,now,higher=None,break_mode='wick-or-close'):
+    """Trade only a break of the locked external A/B range on this timeframe."""
     step=TF[frame]
     context=[b for b in higher if b.t+step<=now] if higher is not None else closed_higher(
         [b for b in five if b.t+300<=now],frame)
     pivots=swings(context,step)
-    latest={1:None,-1:None}
-    previous={1:None,-1:None}
     visible={1:[],-1:[]}
-    active={1:None,-1:None}
-    used=set()
+    direction=0
+    high=low=None
+    bos_time=bos_level=None
+    has_continuation=False
+    path=[]
     output=[]
     cursor=0
     for index,bar in enumerate(context):
         end=bar.t+step
         while cursor<len(pivots) and pivots[cursor][0]<=bar.t:
             _,side,stamp,level=pivots[cursor]
-            previous[side]=latest[side]
-            latest[side]=(stamp,level)
             visible[side].append((stamp,level))
             cursor+=1
-        for side in (1,-1):
-            candidate=active[side]
-            if candidate is None:
-                bos=latest[side]
-                prior_bos=previous[side]
-                if bos is None or prior_bos is None or not (
-                    bos[1]>prior_bos[1] if side==-1 else bos[1]<prior_bos[1]):
-                    continue
-                crossed=((bar.c>bos[1] if side==-1 else bar.c<bos[1])
-                         if break_mode=='body-close' else
-                         (bar.h>bos[1] if side==-1 else bar.l<bos[1]))
-                if not crossed:
-                    continue
-                choch=protected_swing(visible[-side],side,bos[0])
-                prior_choch=protected_swing(visible[-side],side,prior_bos[0],bos[0])
-                trend=(choch is not None and prior_choch is not None and
-                       (choch[1]>prior_choch[1] if side==-1
-                        else choch[1]<prior_choch[1]))
-                if not trend:
-                    continue
-                key=(side,bos[0],choch[0])
-                if key in used:
-                    continue
-                used.add(key)
-                # A BOS and opposite CHoCH in one candle have unknown order.
-                opposite_broken=((bar.c<choch[1] if side==-1 else bar.c>choch[1])
-                                 if break_mode=='body-close' else
-                                 (bar.l<choch[1] if side==-1 else bar.h>choch[1]))
-                if opposite_broken:
-                    continue
-                active[side]=dict(start=bar.t,bos=bos,choch=choch,
-                                  point_a=bar.h if side==-1 else bar.l,point_a_time=bar.t)
+        if not visible[-1] or not visible[1]:
+            continue
+        if high is None:
+            high=visible[-1][-1]
+            low=visible[1][-1]
+        up=(bar.c>high[1] if break_mode=='body-close' else bar.h>high[1])
+        down=(bar.c<low[1] if break_mode=='body-close' else bar.l<low[1])
+        # A candle touching both sides has no knowable event order.
+        if up and down:
+            continue
+        if not direction:
+            if not (up or down):
                 continue
-            if bar.t-candidate['start']>=WAIT:
-                active[side]=None
+            direction=1 if up else -1
+            bos_level=high[1] if up else low[1]
+            bos_time=bar.t
+            has_continuation=False
+            if up:
+                low=visible[1][-1]
+                high=(bar.t,bar.h)
+                path=[dict(time=low[0],price=low[1],label='L'),
+                      dict(time=high[0],price=high[1],label='H')]
+            else:
+                high=visible[-1][-1]
+                low=(bar.t,bar.l)
+                path=[dict(time=high[0],price=high[1],label='H'),
+                      dict(time=low[0],price=low[1],label='L')]
+            continue
+        if direction==1 and up:
+            # Only a new range-high break can promote a pullback low to HL.
+            leg=[p for p in visible[1] if high[0]<p[0]<bar.t]
+            protected=min(leg,key=lambda p:(p[1],p[0])) if leg else None
+            if protected and (bar.c<protected[1] if break_mode=='body-close' else
+                              bar.l<protected[1]):
                 continue
-            extreme=bar.h if side==-1 else bar.l
-            extended=side*(extreme-candidate['point_a'])<0
-            if extended:
-                candidate['point_a']=extreme
-                candidate['point_a_time']=bar.t
-            broken=candidate['choch'][1]
-            crossed=((bar.c<broken if side==-1 else bar.c>broken)
-                     if break_mode=='body-close' else
-                     (bar.l<broken if side==-1 else bar.h>broken))
-            if not crossed:
+            if protected and protected[1]>low[1]:
+                bos_level=high[1]
+                bos_time=bar.t
+                has_continuation=True
+                low=protected
+                path.append(dict(time=low[0],price=low[1],label='HL'))
+                high=(bar.t,bar.h)
+                path.append(dict(time=high[0],price=high[1],label='HH'))
+            elif bar.h>high[1]:
+                high=(bar.t,bar.h)
+                path[-1]=dict(time=high[0],price=high[1],label=path[-1]['label'])
+            continue
+        if direction==-1 and down:
+            leg=[p for p in visible[-1] if low[0]<p[0]<bar.t]
+            protected=max(leg,key=lambda p:(p[1],-p[0])) if leg else None
+            if protected and (bar.c>protected[1] if break_mode=='body-close' else
+                              bar.h>protected[1]):
                 continue
-            active[side]=None
-            # The order of a new extreme and CHoCH in one candle is unknown.
-            if extended or side*(broken-candidate['point_a'])<=0:
-                continue
+            if protected and protected[1]<high[1]:
+                bos_level=low[1]
+                bos_time=bar.t
+                has_continuation=True
+                high=protected
+                path.append(dict(time=high[0],price=high[1],label='LH'))
+                low=(bar.t,bar.l)
+                path.append(dict(time=low[0],price=low[1],label='LL'))
+            elif bar.l<low[1]:
+                low=(bar.t,bar.l)
+                path[-1]=dict(time=low[0],price=low[1],label=path[-1]['label'])
+            continue
+        if not ((direction==1 and down) or (direction==-1 and up)):
+            continue
+        side=-direction
+        point_a,broken=(high,low) if side==-1 else (low,high)
+        # A new extreme and opposite break in one candle have unknown order.
+        same_extreme=(bar.h>high[1] if side==-1 else bar.l<low[1])
+        if same_extreme or side*(broken[1]-point_a[1])<=0:
+            continue
+        if has_continuation and bos_time is not None and bar.t-bos_time<WAIT:
             try:
-                levels=plan(candidate['point_a'],broken,side,
+                levels=plan(point_a[1],broken[1],side,
                             price_tick(context[max(0,index-199):index+1]))
             except ValueError:
-                continue
-            ready=end
-            output.append(dict(id=f"bos-choch-{frame}-{candidate['bos'][0]}-{candidate['choch'][0]}-{side}",
-                               frame=frame,side=side,start=candidate['start'],
-                               ready=ready,expires=ready+WAIT,step=step,levels=levels,
-                               signal=dict(kind='CHoCH',point_a=candidate['point_a'],
-                                           point_a_time=candidate['point_a_time'],
-                                           old=candidate['bos'][1],old_time=candidate['bos'][0],
-                                           broken=broken,broken_time=candidate['choch'][0],
-                                           choch_time=bar.t,
-                                           break_type=break_mode,
-                                           structure_rule='external-protected'),
-                               status='Ready',updated=ready))
+                levels=None
+            if levels:
+                ready=end
+                signal=dict(kind='CHoCH',point_a=point_a[1],point_a_time=point_a[0],
+                            old=point_a[1],old_time=point_a[0],
+                            broken=broken[1],broken_time=broken[0],
+                            idm=bos_level,idm_time=bos_time,choch_time=bar.t,
+                            break_type=break_mode,structure_rule='external-range-v1',
+                            structure_path=path[-24:])
+                output.append(dict(id=f'bos-choch-{frame}-{bos_time}-{broken[0]}-{side}',
+                                   frame=frame,side=side,start=bos_time,
+                                   ready=ready,expires=ready+WAIT,step=step,levels=levels,
+                                   signal=signal,status='Ready',updated=ready))
+        # The broken range begins the opposite external direction.
+        path.append(dict(time=bar.t,price=bar.l if side==-1 else bar.h,
+                         label='LL' if side==-1 else 'HH'))
+        direction=side
+        bos_level=broken[1]
+        bos_time=bar.t
+        has_continuation=False
+        if side==-1:
+            low=(bar.t,bar.l)
+        else:
+            high=(bar.t,bar.h)
     return output
 
 
