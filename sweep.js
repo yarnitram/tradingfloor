@@ -124,7 +124,10 @@ function drawChart(trade,all){
  const full=$('chartView').value==='full'
  const first=all.findIndex(b=>b[0]>=trade.start)
  const contextCandles=width<650?60:90
- const from=full?Math.max(0,(first<0?0:first)-8):Math.max(0,choch-contextCandles)
+ const pathStart=Math.min(trade.start,...(trade.signal?.structure_path||[])
+  .map(p=>p.time).filter(Number.isFinite))
+ const pathFirst=all.findIndex(b=>b[0]>=pathStart)
+ const from=full?Math.max(0,(pathFirst<0?(first<0?0:first):pathFirst)-8):Math.max(0,choch-contextCandles)
  const bars=all.slice(from,Math.min(all.length,choch+17))
  if(!bars.length)return
  note.textContent=(full?'Full setup':'Structure context')+' · '+bars.length+' closed '+trade.frame.toUpperCase()+' candles'+
